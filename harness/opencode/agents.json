@@ -1,0 +1,84 @@
+{
+  "$comment": "opencode 固有のサブエージェント上書き。正本は ~/.agents/agents/*.md、ここには opencode でしか通用しない値だけを置く。",
+  "version": 1,
+  "accessPermissions": {
+    "read-only": [
+      { "action": "read", "resource": "*", "effect": "allow" },
+      { "action": "glob", "resource": "*", "effect": "allow" },
+      { "action": "grep", "resource": "*", "effect": "allow" },
+      { "action": "edit", "resource": "*", "effect": "deny" },
+      { "action": "shell", "resource": "*", "effect": "deny" },
+      { "action": "subagent", "resource": "*", "effect": "deny" },
+      { "action": "webfetch", "resource": "*", "effect": "ask" },
+      { "action": "websearch", "resource": "*", "effect": "ask" }
+    ],
+    "tests-only": [
+      { "action": "read", "resource": "*", "effect": "allow" },
+      { "action": "glob", "resource": "*", "effect": "allow" },
+      { "action": "grep", "resource": "*", "effect": "allow" },
+      { "action": "edit", "resource": "*", "effect": "allow" },
+      { "action": "shell", "resource": "*", "effect": "deny" },
+      { "action": "subagent", "resource": "*", "effect": "deny" },
+      { "action": "webfetch", "resource": "*", "effect": "ask" },
+      { "action": "websearch", "resource": "*", "effect": "ask" }
+    ]
+  },
+  "agents": {
+    "arch-reviewer": {
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "fallbackModels": [
+        "nvidia/z-ai/glm-5.3-flash",
+        "logfare/auto"
+      ]
+    },
+    "ops-reviewer": {
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "fallbackModels": [
+        "nvidia/z-ai/glm-5.3-flash",
+        "logfare/auto"
+      ]
+    },
+    "security-reviewer": {
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "fallbackModels": [
+        "nvidia/z-ai/glm-5.3-flash",
+        "opencode/deepseek-v4.1-flash-free"
+      ]
+    },
+    "test-author": {
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "fallbackModels": [
+        "nvidia/z-ai/glm-5.3-flash",
+        "logfare/auto"
+      ]
+    },
+    "test-reviewer": {
+      "model": "opencode-go/deepseek-v4.1-flash",
+      "fallbackModels": [
+        "nvidia/z-ai/glm-5.3-flash",
+        "logfare/auto"
+      ]
+    },
+    "nvidia-fast": {
+      "model": "nvidia/z-ai/glm-5.3-flash",
+      "fallbackModels": [
+        "opencode/deepseek-v4.1-flash-free",
+        "logfare/auto"
+      ]
+    },
+    "logfare-fallback": {
+      "model": "logfare/auto",
+      "fallbackModels": [
+        "opencode/deepseek-v4.1-flash-free",
+        "nvidia/z-ai/glm-5.3-flash"
+      ]
+    },
+    "amd-long-context": {
+      "model": "amd/deepseek-v4.1-flash",
+      "fallbackModels": [
+        "opencode/deepseek-v4.1-flash-free",
+        "logfare/auto"
+      ]
+    }
+  }
+}

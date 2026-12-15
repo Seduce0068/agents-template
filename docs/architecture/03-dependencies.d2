@@ -1,0 +1,43 @@
+# Deterministic SSOT & Component Dependencies
+# Render: d2 --layout=elk --theme=200 03-dependencies.d2 03-dependencies.svg
+direction: right
+
+agents: "<owner>/agents-template (SSOT)\n68 skills / 13 scripts" { style.border-radius: 8 }
+dsh_config: "Seduce0068/dsh-config\nProfiles & spill.rs" { style.border-radius: 8 }
+policy_guard: "Seduce0068/policy-guard\nLean 4 + Rust Hook" { style.border-radius: 8 }
+pc_bridge_mcp: "Seduce0068/pc-bridge-mcp\nPrivate Local MCP" { style.border-radius: 8 }
+passkey_gw: "<owner>/passkey-gateway-template\nEdge Worker Gateway" { style.border-radius: 8 }
+agent_hub: "<owner>/agent-hub\nPrivate Tier 1 Hub" { style.border-radius: 8 }
+
+overlays: "Harness Overlays in agents/harness" {
+  agy: "harness/agy" { style.border-radius: 6 }
+  opencode: "harness/opencode" { style.border-radius: 6 }
+}
+
+agents -> overlays: "contains"
+mcp_templates: "mcp.example.json Servers" {
+  srv_agentrouter_capabilities: "agentrouter-capabilities" { style.border-radius: 6 }
+  srv_chrome_devtools: "chrome-devtools" { style.border-radius: 6 }
+  srv_context7: "context7" { style.border-radius: 6 }
+  srv_deepwiki: "deepwiki" { style.border-radius: 6 }
+  srv_exa: "exa" { style.border-radius: 6 }
+  srv_firefox: "firefox" { style.border-radius: 6 }
+  srv_github: "github" { style.border-radius: 6 }
+  srv_jarvis: "jarvis" { style.border-radius: 6 }
+  srv_local_llm: "local-llm" { style.border-radius: 6 }
+  srv_lsp: "lsp" { style.border-radius: 6 }
+  srv_memory: "memory" { style.border-radius: 6 }
+  srv_playwright: "playwright" { style.border-radius: 6 }
+  srv_rustxng: "rustxng" { style.border-radius: 6 }
+  srv_serena: "serena" { style.border-radius: 6 }
+  srv_sqlite: "sqlite" { style.border-radius: 6 }
+  srv_tavily_mcp: "tavily-mcp" { style.border-radius: 6 }
+  srv_timemcp: "timemcp" { style.border-radius: 6 }
+}
+
+agents -> mcp_templates: "declares"
+dsh_config -> agents: "overlays"
+dsh_config -> policy_guard: "invokes hook"
+pc_bridge_mcp -> dsh_config: "runs headless"
+pc_bridge_mcp -> agent_hub: "reads Tier 1"
+passkey_gw -> pc_bridge_mcp: "forwards allowlist"

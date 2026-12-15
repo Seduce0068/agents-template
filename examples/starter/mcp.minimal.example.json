@@ -1,0 +1,90 @@
+{
+  "$comment": "APIキー不要ですぐ動かせる最小 MCP テンプレート（Track B 用）。実秘密値は記載せず、任意サーバは環境変数参照で注入してください。",
+  "version": 1,
+  "servers": {
+    "context7": {
+      "description": "ライブラリ・フレームワーク・CLI の公式ドキュメント検索（リモート・API キー不要）。",
+      "enabled": true,
+      "harnesses": {
+        "opencode": {
+          "type": "remote",
+          "url": "https://mcp.context7.com/mcp",
+          "timeout": {
+            "startup": 30000,
+            "catalog": 30000,
+            "execution": 120000
+          }
+        },
+        "dsh": {
+          "serverName": "context7",
+          "transport": "streamable-http",
+          "url": "https://mcp.context7.com/mcp",
+          "toolCallTimeoutMs": 60000,
+          "failOnStartupError": false,
+          "profiles": [
+            "web"
+          ]
+        }
+      }
+    },
+    "deepwiki": {
+      "description": "公開 GitHub リポジトリのドキュメント・構造検索（リモート・API キー不要）。",
+      "enabled": true,
+      "harnesses": {
+        "opencode": {
+          "type": "remote",
+          "url": "https://mcp.deepwiki.com/mcp",
+          "oauth": false
+        },
+        "dsh": {
+          "supported": false,
+          "reason": "DSHでは未登録（MCPクライアント未対応）。opencode 側の remote 登録を利用すること"
+        }
+      }
+    },
+    "exa": {
+      "description": "Exa Web 検索・ページ取得（リモート・API キー不要）。",
+      "enabled": true,
+      "harnesses": {
+        "opencode": {
+          "type": "remote",
+          "url": "https://mcp.exa.ai/mcp?tools=web_search_exa,web_fetch_exa"
+        },
+        "dsh": {
+          "serverName": "exa",
+          "transport": "streamable-http",
+          "url": "https://mcp.exa.ai/mcp",
+          "toolCallTimeoutMs": 60000,
+          "failOnStartupError": false,
+          "profiles": [
+            "web"
+          ]
+        }
+      }
+    },
+    "github": {
+      "description": "GitHub MCP（任意・既定無効）。有効化する場合は環境変数 GITHUB_MCP_TOKEN を設定してください。",
+      "enabled": false,
+      "harnesses": {
+        "opencode": {
+          "supported": false,
+          "reason": "opencode では gh CLI の利用を推奨"
+        },
+        "dsh": {
+          "serverName": "github",
+          "transport": "streamable-http",
+          "url": "https://api.githubcopilot.com/mcp/",
+          "headers": {
+            "X-MCP-Toolsets": "repos,pull_requests,issues",
+            "Authorization": "Bearer {env:GITHUB_MCP_TOKEN}"
+          },
+          "toolCallTimeoutMs": 60000,
+          "failOnStartupError": false,
+          "profiles": [
+            "web"
+          ]
+        }
+      }
+    }
+  }
+}

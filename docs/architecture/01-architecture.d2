@@ -1,0 +1,59 @@
+# Deterministic Multi-Harness Architecture (Tier 0 Public)
+# Render: d2 --layout=elk --theme=200 01-architecture.d2 01-architecture.svg
+direction: down
+
+control: "1. Control & Cloud Entry" {
+  gemini: "Gemini Task\nCloud Fallback / Design / PR" { style.border-radius: 10 }
+  muse: "Muse (Cloud VM)\nConnectors / Cron / Pc Gw (RO)" { style.border-radius: 10 }
+  t3code: "T3 Code\nStandby (On-Demand OpenCode UI)" { style.border-radius: 10; style.stroke-dash: 4 }
+}
+
+execution: "2. Execution Fallback Chain & Local Harnesses" {
+  agy: "Antigravity (agy)\nTop-Tier Reasoning" { style.border-radius: 10 }
+  dsh: "DSH (Primary)\nLocal Execution & Timers / Swarm" { style.border-radius: 10 }
+  hermes: "Hermes\nPaused (ESTOP)" { style.border-radius: 10; style.stroke-dash: 4 }
+  opencode: "OpenCode\nLocal Failover" { style.border-radius: 10 }
+  retired: "Pi / Orca\nRetired" { style.border-radius: 10; style.stroke-dash: 4 }
+}
+
+hub: "3. Unified PC Hub & Gateways (Tier 1)" {
+  agent_hub: "agent-hub (Tier 1)\nPrivate State & hub-collect" { style.border-radius: 10 }
+  memory_mcp: "Memory MCP\nShared Knowledge Graph" { style.border-radius: 10 }
+  pc_gw: "pc-bridge-gw\nEdge Allowlist Gateway" { style.border-radius: 10 }
+  pc_mcp: "pc-bridge-mcp\nLocal MCP / Async DSH" { style.border-radius: 10 }
+}
+
+ssot: "4. SSOT & Config Repos (Tier 0 Public)" {
+  remote_mcp: "Remote MCP Servers\nKeyless HTTP (Context7/DeepWiki/Exa/Tavily)" { style.border-radius: 10 }
+  repo_agents: "<owner>/agents-template\n68 skills / 9321 UTF-8 chars" { style.border-radius: 10 }
+  repo_dsh: "Seduce0068/dsh-config\nProfiles & Spill Wrapper" { style.border-radius: 10 }
+  repo_pg: "Seduce0068/policy-guard\nLean 4 + Rust Hook" { style.border-radius: 10 }
+}
+
+guardrails: "5. Deterministic Guardrails & Runtime" {
+  policy_hook: "agy-policy-hook\nPreToolUse Fail-Closed" { shape: hexagon }
+  spill_plugin: "dsh-spill-result\nPost-Execute Spill (120L/8KB)" { shape: hexagon }
+  systemd_rt: "systemd --user & Device Bridge\nTimers & Tunnels" { style.border-radius: 10 }
+}
+
+control.gemini -> hub.pc_gw: "pc-cli HTTPS"
+control.gemini -> ssot.remote_mcp: "keyless MCP"
+control.muse -> hub.pc_gw: "Pc Gw (RO)"
+control.t3code -> execution.opencode: "ACP control"
+execution.dsh -> execution.agy: "agy -p delegate"
+execution.dsh -> execution.opencode: "fallback 1"
+execution.dsh -> guardrails.policy_hook: "PreToolUse"
+execution.dsh -> guardrails.spill_plugin: "post-execute"
+execution.opencode -> control.gemini: "fallback 2"
+execution.opencode -> hub.pc_mcp: "local MCP"
+guardrails.systemd_rt -> hub.agent_hub: "hub-collect daily"
+hub.agent_hub -> hub.memory_mcp: "freshness track"
+hub.pc_gw -> hub.pc_mcp: "allowlist forward"
+hub.pc_mcp -> execution.dsh: "headless run"
+hub.pc_mcp -> guardrails.systemd_rt: "status / device"
+hub.pc_mcp -> hub.agent_hub: "state/memory RO"
+ssot.repo_agents -> execution.dsh: "AGENTS + 68 skills"
+ssot.repo_agents -> execution.opencode: "shared skills"
+ssot.repo_dsh -> execution.dsh: "cordis.patch.yml"
+ssot.repo_dsh -> guardrails.spill_plugin: "tools/spill.rs"
+ssot.repo_pg -> guardrails.policy_hook: "Lean->Rust build"

@@ -1,0 +1,27 @@
+# Deterministic Operational Flows
+# Render: d2 --layout=elk --theme=200 02-flows.d2 02-flows.svg
+direction: right
+
+headless_dsh: "Headless DSH Remote Execution" {
+  s1: "1. Gemini Task\npc.dsh_run_start (cwd, mode)" { style.border-radius: 8 }
+  s2: "2. pc-bridge-gw\nBearer + ALLOWED_TOOLS" { style.border-radius: 8 }
+  s3: "3. pc-bridge-mcp\nSpawn dsh --profile headless" { style.border-radius: 8 }
+  s4: "4. DSH Headless\nExecute + pc.dsh_run_status" { style.border-radius: 8 }
+  s1 -> s2 -> s3 -> s4
+}
+
+cross_harness_pr: "Cross-Harness PR Separation (AGENTS.md §4)" {
+  p1: "1. Claim Lease\nhub.claim_acquire before work" { style.border-radius: 8 }
+  p2: "2. Author Harness\nBranch + Author-Harness PR" { style.border-radius: 8 }
+  p3: "3. GitHub Actions\nbetterleaks / lint / check" { style.border-radius: 8 }
+  p4: "4. Reviewer Harness\nDifferent harness audits diff" { style.border-radius: 8 }
+  p5: "5. Merge & Sync\ngh pr merge + git pull --ff-only + release" { style.border-radius: 8 }
+  p1 -> p2 -> p3 -> p4 -> p5
+}
+
+policy_guard: "policy-guard Fail-Closed Gate" {
+  g1: "1. PreToolUse\nIntercept shell/git tool" { style.border-radius: 8 }
+  g2: "2. agy-policy-hook\nLean 4 verified rules" { shape: hexagon }
+  g3: "3. Decision\nallow OR force_ask" { style.border-radius: 8 }
+  g1 -> g2 -> g3
+}
