@@ -46,7 +46,7 @@
 | 記憶・ナレッジ検索・知見/失敗記録時 | `references/agent-memory.md`, `references/rag-usage.md`, `references/knowledge-management.md` |
 | MCP 操作/同期・Skill vs MCP 責務判断時 | `references/mcp.md`, `references/skills-over-mcp.md` |
 | ツール・MCP・スキルの試用/本導入/アーカイブ時 | `references/tool-lifecycle.md` |
-| 現行スキルで対応できない専門作業・退避スキル復活時 | `archive/skills/index.md`（1 回検索し必要時のみ復活提案） |
+
 | NotebookLM への投入・共有前 | `references/notebooklm-policy.md` |
 
 ## 0. 言語（最優先）
