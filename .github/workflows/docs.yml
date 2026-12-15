@@ -1,0 +1,47 @@
+name: docs
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docs-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: markdownlint
+        run: >-
+          npx --yes markdownlint-cli@0.49.1 -c .markdownlint.jsonc --dot
+          AGENTS.md references/*.md
+
+      - name: test-check-routes
+        run: >-
+          rustc --edition 2024 --test bin/check-routes.rs -o /tmp/check-routes-test &&
+          /tmp/check-routes-test
+
+      - name: check-routes
+        run: >-
+          rustc --edition 2024 bin/check-routes.rs -o /tmp/check-routes &&
+          /tmp/check-routes --agents-home . --gemini-md harness/agy/GEMINI.md
+
+      - name: test-gen-arch
+        run: >-
+          rustc --edition 2024 --test bin/gen-arch.rs -o /tmp/gen-arch-test &&
+          /tmp/gen-arch-test
+
+      - name: check-arch-freshness
+        run: >-
+          rustc --edition 2024 bin/gen-arch.rs -o /tmp/gen-arch &&
+          /tmp/gen-arch --agents-home . --out-dir docs/architecture --check

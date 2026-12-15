@@ -1,0 +1,514 @@
+{
+  "$comment": "ハーネス非依存のMCP単一ソース。正本はこのファイル。harnesses.<name> が各ハーネスのネイティブ表現。",
+  "version": 1,
+  "servers": {
+    "agentrouter-capabilities": {
+      "description": "AgentRouter capability gateway (email/phone等のツール)。既定は無効。",
+      "enabled": false,
+      "harnesses": {
+        "opencode": {
+          "type": "remote",
+          "url": "https://mcp.agentrouter.to",
+          "headers": {
+            "Authorization": "Bearer <TOKEN>"
+          },
+          "timeout": {
+            "startup": 30000,
+            "catalog": 30000,
+            "execution": 120000
+          }
+        },
+        "dsh": {
+          "supported": false,
+          "reason": "DSH未対応（専用クライアント実装が必要）"
+        }
+      },
+      "$comment": [
+        "agentrouter.to is a separate capability gateway (AGENTIC_API_KEY, aak_ tokens),",
+        "not the agentrouter.org model API. Enable only for email/phone/etc. tools."
+      ]
+    },
+    "chrome-devtools": {
+      "description": "Chrome DevTools プロトコル経由のブラウザ診断。",
+      "enabled": true,
+      "harnesses": {
+        "opencode": {
+          "type": "local",
+          "cwd": ".",
+          "command": [
+            "node",
+            "{env:HOME}/.config/opencode/chrome-devtools-mcp-launcher.cjs",
+            "--headless",
+            "--userDataDir",
+            ".opencode/browser-session",
+            "--no-usage-statistics"
+          ],
+          "environment": {
+            "LD_PRELOAD": "{env:OPENCODE_LD_PRELOAD}"
+          },
+          "timeout": {
+            "startup": 45000,
+            "catalog": 30000,
+            "execution": 300000
+          }
+        },
+        "dsh": {
+          "supported": false,
+          "reason": "DSH未対応（ランチャーがopencode設定ディレクトリ前提）"
+        }
+      },
+      "$comment": [
+        "Termux/Android: Playwright 同様、システムの Chromium を明示して",
+        "ヘッドレス起動する。Android では sandbox と /dev/shm が使えないため",
+        "--no-sandbox と --disable-dev-shm-usage をランチャーが付与する。",
+        "Kubuntu では Chrome の自動検出に任せる。"
+      ]
+    },
+    "context7": {
+      "description": "ライブラリ/CLI/クラウド公式ドキュメント（リモート）。",
+      "enabled": true,
+      "harnesses": {
+        "opencode": {
+          "type": "remote",
+          "url": "https://mcp.context7.com/mcp",
+          "timeout": {
+            "startup": 30000,
+            "catalog": 30000,
+            "execution": 120000
+          }
+        },
+        "dsh": {
+          "serverName": "context7",
+          "transport": "streamable-http",
+          "url": "https://mcp.context7.com/mcp",
+          "toolCallTimeoutMs": 60000,
+          "failOnStartupError": false,
+          "profiles": [
+            "web"
+          ]
+        }
+      },
+      "targets": [
+        "antigravity"
+      ]
+    },
+    "deepwiki": {
+      "description": "DeepWiki によるOSSリポジトリ知識（リモート）。",
+      "enabled": true,
+      "harnesses": {
+        "opencode": {
+          "type": "remote",
+          "url": "https://mcp.deepwiki.com/mcp",
+          "oauth": false
+        },
+        "dsh": {
+          "supported": false,
+          "reason": "DSH未対応（MCPクライアント未登録）"
+        }
+      },
+      "targets": [
+        "antigravity"
+      ]
+    },
+    "exa": {
+      "description": "Exa Web検索・ページ取得（リモート）。",
+      "enabled": true,
+      "harnesses": {
+        "opencode": {
+          "type": "remote",
+          "url": "https://mcp.exa.ai/mcp?tools=web_search_exa,web_fetch_exa,web_search_advanced_exa"
+        },
+        "dsh": {
+          "serverName": "exa",
+          "transport": "streamable-http",
+          "url": "https://mcp.exa.ai/mcp",
+          "toolCallTimeoutMs": 60000,
+          "failOnStartupError": false,
+          "profiles": [
+            "web"
+          ]
+        }
+      },
+      "targets": [
+        "antigravity"
+      ]
+    },
+    "github": {
+      "description": "GitHub MCP（DSHプロファイルで使用。opencodeは gh CLI を使うため未登録）。",
+      "enabled": true,
+      "harnesses": {
+        "opencode": {
+          "supported": false,
+          "reason": "opencodeは gh CLI を直接使う方針のためMCP未登録"
+        },
+        "dsh": {
+          "serverName": "github",
+          "transport": "streamable-http",
+          "url": "https://api.githubcopilot.com/mcp/",
+          "headers": {
+            "X-MCP-Toolsets": "repos,pull_requests,issues",
+            "Authorization": "Bearer <TOKEN>"
+          },
+          "toolCallTimeoutMs": 60000,
+          "failOnStartupError": false,
+          "profiles": [
+            "web",
+            "agentrouter"
+          ]
+        }
+      }
+    },
+    "jarvis": {
+      "description": "jarvis ローカルMCP（DSH agentrouterプロファイルのみ）。",
+      "enabled": true,
+      "harnesses": {
+        "opencode": {
+          "supported": false,
+          "reason": "jarvisはDSH側のsystemdサービスに接続するためDSH専用"
+        },
+        "dsh": {
+          "serverName": "jarvis",
+          "transport": "streamable-http",
+          "url": "http://127.0.0.1:8082/mcp",
+          "toolCallTimeoutMs": 60000,
+          "failOnStartupError": false,
+          "profiles": [
+            "agentrouter"
+          ]
+        }
+      }
+    },
+    "local-llm": {
+      "description": "ローカルLLMゲートウェイ。既定は無効。",
+      "enabled": false,
+      "harnesses": {
+        "opencode": {
+          "type": "local",
+          "command": [
+            "opencode-local-llm"
+          ],
+          "timeout": {
+            "startup": 30000,
+            "catalog": 10000,
+            "execution": 60000
+          }
+        },
+        "dsh": {
+          "supported": false,
+          "reason": "DSH未対応"
+        }
+      }
+    },
+    "lsp": {
+      "description": "汎用LSP MCPサーバ。Serenaで代替済みのため既定は無効。",
+      "enabled": false,
+      "harnesses": {
+        "opencode": {
+          "type": "local",
+          "command": [
+            "npx",
+            "-y",
+            "lsp-mcp-server@latest"
+          ],
+          "environment": {
+            "LD_PRELOAD": "{env:OPENCODE_LD_PRELOAD}"
+          },
+          "cwd": "."
+        },
+        "dsh": {
+          "supported": false,
+          "reason": "DSH未対応"
+        }
+      },
+      "$comment": [
+        "Superseded by Serena below. Kept as a disabled fallback: flip disabled to false",
+        "if Serena's language backend does not cover a target language."
+      ]
+    },
+    "memory": {
+      "description": "セッション横断の知識保存（stdio + ランチャー）。",
+      "enabled": true,
+      "harnesses": {
+        "opencode": {
+          "type": "remote",
+          "url": "https://memory-mcp.example.com/mcp",
+          "headers": {
+            "Authorization": "Bearer <TOKEN>"
+          },
+          "timeout": {
+            "catalog": 5000,
+            "execution": 30000,
+            "startup": 10000
+          }
+        },
+        "dsh": {
+          "serverName": "memory",
+          "transport": "streamable-http",
+          "url": "https://memory-mcp.example.com/mcp",
+          "headers": {
+            "Authorization": "Bearer <TOKEN>"
+          },
+          "failOnStartupError": false,
+          "profiles": [
+            "web",
+            "agentrouter"
+          ]
+        }
+      },
+      "redact": [
+        "Authorization"
+      ]
+    },
+    "playwright": {
+      "description": "Playwright ブラウザ自動化・E2E。",
+      "enabled": true,
+      "harnesses": {
+        "opencode": {
+          "type": "local",
+          "cwd": ".",
+          "command": [
+            "node",
+            "{env:HOME}/.config/opencode/playwright-mcp-launcher.cjs",
+            "--headless",
+            "--output-dir",
+            "{env:HOME}/.cache/playwright-mcp/output",
+            "--viewport-size",
+            "1280x720"
+          ],
+          "environment": {
+            "LD_PRELOAD": "{env:OPENCODE_LD_PRELOAD}"
+          },
+          "timeout": {
+            "startup": 60000,
+            "catalog": 30000,
+            "execution": 300000
+          }
+        },
+        "dsh": {
+          "supported": false,
+          "reason": "DSH未対応（ランチャーがopencode設定ディレクトリ前提）"
+        }
+      },
+      "$comment": [
+        "Termux/Android: playwright-core は process.platform === \"android\" を",
+        "未サポートとして読み込み時に例外を投げる。ランチャーで linux として",
+        "提示し、システムの Chromium を --executable-path で起動する。"
+      ]
+    },
+    "serena": {
+      "description": "LSPベースの意味解析・編集ツールキット。",
+      "enabled": true,
+      "harnesses": {
+        "opencode": {
+          "type": "local",
+          "cwd": ".",
+          "command": [
+            "{env:HOME}/.local/bin/serena",
+            "start-mcp-server",
+            "--context",
+            "ide",
+            "--project-from-cwd",
+            "--enable-web-dashboard",
+            "false",
+            "--open-web-dashboard",
+            "false"
+          ],
+          "environment": {
+            "PYTHONUNBUFFERED": "1",
+            "ANDROID_APP_PATH": "{env:HOME}"
+          },
+          "timeout": {
+            "startup": 120000,
+            "catalog": 60000,
+            "execution": 180000
+          }
+        },
+        "dsh": {
+          "supported": false,
+          "reason": "DSH未対応（Serena起動ランチャーがopencode前提）"
+        }
+      },
+      "$comment": [
+        "Serena: LSP-based semantic code toolkit, positioned as the replacement for the",
+        "standalone lsp MCP above. Serena v2 defaults to the REPL agent interface, which",
+        "exposes only initial_instructions, activate_project, and serena_repl.",
+        "--project-from-cwd auto-activates the nearest git/.serena project.",
+        "The dashboard is disabled to avoid browser popups and port contention when",
+        "opencode spawns one Serena instance per session."
+      ],
+      "targets": [
+        "antigravity"
+      ]
+    },
+    "sqlite": {
+      "description": "SQLite MCPサーバ。既定は無効。",
+      "enabled": false,
+      "harnesses": {
+        "opencode": {
+          "type": "local",
+          "cwd": ".",
+          "command": [
+            "npx",
+            "-y",
+            "@modelcontextprotocol/server-sqlite",
+            ".local/share/opencode/opencode.db"
+          ],
+          "timeout": {
+            "startup": 10000,
+            "catalog": 5000,
+            "execution": 30000
+          }
+        },
+        "dsh": {
+          "supported": false,
+          "reason": "DSH未対応"
+        }
+      }
+    },
+    "tavily-mcp": {
+      "description": "Tavily 深掘りリサーチ（リモート）。",
+      "enabled": true,
+      "harnesses": {
+        "opencode": {
+          "type": "remote",
+          "url": "https://mcp.tavily.com/mcp/",
+          "headers": {
+            "DEFAULT_PARAMETERS": "{\"include_images\": false, \"max_results\": 8, \"search_depth\": \"basic\"}"
+          },
+          "timeout": {
+            "startup": 90000,
+            "catalog": 30000,
+            "execution": 120000
+          }
+        },
+        "dsh": {
+          "serverName": "tavily",
+          "transport": "streamable-http",
+          "url": "https://mcp.tavily.com/mcp/",
+          "headers": {
+            "X-Tavily-Access-Mode": "keyless"
+          },
+          "toolCallTimeoutMs": 60000,
+          "failOnStartupError": false,
+          "profiles": [
+            "web"
+          ]
+        }
+      },
+      "targets": [
+        "antigravity"
+      ]
+    },
+    "timemcp": {
+      "description": "タイムゾーン対応の時刻ツール。",
+      "enabled": true,
+      "harnesses": {
+        "opencode": {
+          "type": "local",
+          "cwd": ".",
+          "command": [
+            "node",
+            "{env:HOME}/.config/opencode/time-mcp-launcher.cjs"
+          ],
+          "environment": {
+            "LD_PRELOAD": "{env:OPENCODE_LD_PRELOAD}"
+          },
+          "timeout": {
+            "startup": 15000,
+            "catalog": 10000,
+            "execution": 30000
+          }
+        },
+        "dsh": {
+          "supported": false,
+          "reason": "DSH未対応（ランチャーがopencode設定ディレクトリ前提）"
+        }
+      },
+      "$comment": [
+        "time-mcp: timezone-aware clock tools (current_time, convert_time, etc.).",
+        "Requires: npm install -g time-mcp",
+        "The upstream entrypoint prints a startup banner to stdout; this launcher",
+        "forwards only JSON-RPC lines so the stdio transport stays clean."
+      ]
+    },
+    "rustxng": {
+      "description": "SearXNG の Rust 移植によるメタ検索。AI エージェント向けの JSON API / MCP / 本文取得を備える。full プロファイルで一般 Web の検索元を追加する（私的利用に限る）。",
+      "enabled": true,
+      "harnesses": {
+        "opencode": {
+          "type": "local",
+          "command": [
+            "/home/<user>/.local/bin/rustxng",
+            "mcp",
+            "--profile",
+            "full"
+          ],
+          "timeout": {
+            "startup": 20000,
+            "catalog": 20000,
+            "execution": 120000
+          }
+        },
+        "dsh": {
+          "serverName": "rustxng",
+          "transport": "stdio",
+          "command": "/home/<user>/.local/bin/rustxng",
+          "args": [
+            "mcp",
+            "--profile",
+            "full"
+          ],
+          "toolCallTimeoutMs": 60000,
+          "failOnStartupError": false,
+          "profiles": [
+            "web",
+            "agentrouter"
+          ]
+        }
+      }
+    },
+    "firefox": {
+      "description": "Firefox DevTools MCP（ヘッドレス、WebDriver BiDi）。ユーザースクリプトの実ブラウザ検証用。",
+      "enabled": true,
+      "harnesses": {
+        "opencode": {
+          "type": "local",
+          "command": [
+            "npx",
+            "-y",
+            "@mozilla/firefox-mcp@latest",
+            "--headless",
+            "--viewport",
+            "1280x720",
+            "--firefox-path",
+            "/home/<user>/downloads/firefox/firefox"
+          ],
+          "timeout": {
+            "catalog": 60000,
+            "execution": 120000,
+            "startup": 60000
+          }
+        },
+        "dsh": {
+          "serverName": "firefox",
+          "transport": "stdio",
+          "command": "npx",
+          "args": [
+            "-y",
+            "@mozilla/firefox-mcp@latest",
+            "--headless",
+            "--viewport",
+            "1280x720",
+            "--firefox-path",
+            "/home/<user>/downloads/firefox/firefox"
+          ],
+          "toolCallTimeoutMs": 120000,
+          "failOnStartupError": false,
+          "profiles": [
+            "web"
+          ]
+        }
+      }
+    }
+  }
+}

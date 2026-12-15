@@ -1,0 +1,18 @@
+# 全スキルを Git で追跡する。外部導入スキルも実ファイルを版管理し、
+# 出典・ハッシュは .skill-lock.json / .copilot-for-azure-skills-manifest.json に記録する。
+
+# ツールのキャッシュ（Serena LSP のローカル状態）
+.serena/
+
+# バックアップ・一時ファイル
+*.bak
+*.bak-*
+
+# 個人の文脈（ローカル専用。公開リポジトリに含めない）
+profile/
+
+# 生成物（正本と生成器から再生成できる）。差分検出は bin/check.sh で行う。
+generated/
+
+# ローカル MCP レジストリ（資格情報を含む）
+mcp.json
