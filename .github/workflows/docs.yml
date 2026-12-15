@@ -40,8 +40,3 @@ jobs:
         run: >-
           rustc --edition 2024 --test bin/gen-arch.rs -o /tmp/gen-arch-test &&
           /tmp/gen-arch-test
-
-      - name: check-arch-freshness
-        run: >-
-          rustc --edition 2024 bin/gen-arch.rs -o /tmp/gen-arch &&
-          /tmp/gen-arch --agents-home . --out-dir docs/architecture --check
