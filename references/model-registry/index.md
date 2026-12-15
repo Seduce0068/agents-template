@@ -10,7 +10,7 @@ swarm 系スキルがサブエージェントのモデルを選ぶときの参�
 DSH のサブエージェント設定に登録され、実際に選択できるモデル。
 一覧の根拠は `list_subagent_models`（provider: `opencode-go`）。
 
-| モデル | 状態 | verified.at | コスト（24h 実測） |
+| モデル | 状態 | verified.at | コスト（実測 / 出典） |
 | --- | --- | --- | --- |
 | [deepseek-v4.1-flash](models/deepseek-v4.1-flash.md) | active | 2026-11-28 | 0.02410233 USD |
 | [iceman-contributor-free](models/iceman-contributor-free.md) | active | 2026-12-06 | 未確認（無料。使用実績は疎通 1 回のみ） |
@@ -40,7 +40,7 @@ DSH のサブエージェント設定に登録され、実際に選択できる�
 カタログやコミュニティ情報で見つかった未登録モデル、または GUI 許可済みだが実測未検証のモデル。
 ここからはモデルを選ばない。`swarm-research` で調査してレコードを作成してから評価する。
 
-| モデル | 状態 | verified.at | コスト（24h 実測） |
+| モデル | 状態 | verified.at | コスト（実測 / 出典） |
 | --- | --- | --- | --- |
 | [beam-contributor](models/beam-contributor.md) | candidate | 2026-12-06 | 未確認（登録のみ。疎通未実施） |
 | [console-google/gemini-2.5-flash-lite](models/console-google-gemini-2.5-flash-lite.md) | candidate | 2026-11-30 | 未確認（GUI 許可済み・無料枠の候補、実測なし） |
@@ -59,5 +59,5 @@ DSH の GUI（プラグイン → サブエージェント → エージェン�
 
 ## archived（非参照）
 
-[アーカイブ一覧](archive/index.md) を参照。
+アーカイブ一覧は未作成です（退役モデルは上記 deprecated 表に記録しています）。
 アーカイブ済みのモデルは選択してはならない。
