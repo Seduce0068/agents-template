@@ -46,7 +46,6 @@
 | 記憶・ナレッジ検索・知見/失敗記録時 | `references/agent-memory.md`, `references/rag-usage.md`, `references/knowledge-management.md` |
 | MCP 操作/同期・Skill vs MCP 責務判断時 | `references/mcp.md`, `references/skills-over-mcp.md` |
 | ツール・MCP・スキルの試用/本導入/アーカイブ時 | `references/tool-lifecycle.md` |
-
 | NotebookLM への投入・共有前 | `references/notebooklm-policy.md` |
 
 ## 0. 言語（最優先）
@@ -117,7 +116,7 @@
   swarm 起動前と `verified.at` 30 日超時は未指定子 1 件で probe する。
 - **モデル選定のコスト優先（2026-12-07 確定）**: 学習利用・データ保持・ログ記録などのモデル別プライバシー区分は考慮せず、
   安さ（コスト）を最優先して除外理由にしない（公開サイトへの平文送信回避と秘密情報・認証値の送信禁止のみ維持）。
-- **容量節約・自動委譲**: 探索 `free-explore`、第二意見 `nvidia-fast`、巨大文脈 `amd-long-context`、
+- **容量節約・自動委譲**: 探索・要約は無料ワーカー、第二意見 `nvidia-fast`、巨大文脈 `amd-long-context`、
   予備 `logfare-fallback`（3 回失敗で親）。詳細は `references/free-capacity-routing.md`。
   `agy` 等親コックピットは独立探索・並列読取・レビューを指示待ちせず `~/.local/bin/worker-dispatch` へ自動委譲する。
 - **判断委任と制約**: 分類・選定・設計・採否等の高度判断は `agy`（設計・分解は Gemini 第一候補）へ投げ
