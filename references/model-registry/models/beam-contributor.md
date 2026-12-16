@@ -9,7 +9,7 @@ generated:
   by: dsh-agent
   at: "2026-12-06T19:52:00+09:00"
 verified:
-  at: "2026-12-06T19:52:00+09:00"
+  at: "2026-12-16T12:10:59+09:00"
 status: candidate
 ---
 
@@ -53,10 +53,14 @@ pi-ai provider "opencode-go" has no configured model "beam-contributor"
 
 ## 調査 TODO
 
-- [ ] 1 回呼び出して疎通・コスト・速度を実測する。
+- [x] 1 回呼び出して疎通を実測する（2026-12-16、probe成功。コスト・速度は未計測）。
 - [ ] 学習利用・ZDR の条件を models API で確認する。
 
 ## 更新履歴
 
 - 2026-12-06 19:52: 410 `ModelDeprecated` の後継案内を根拠に candidate として作成。
   `allowedModels` へ追加（疎通未実施）。
+- 2026-12-16 12:10: DSH subagent（`opencode-go/beam-contributor`）probe成功
+  （読み取り専用タスクで正しいJSONを返却）。`list_subagent_models` でも選択可能として表示。
+  コスト（cost_usd）は未計測のため status は candidate のまま。本キャンペーンでは
+  ユーザー情報（2026-12-06）で無料3種の1つとされた根拠と probe 成功により運用上は使用する。
