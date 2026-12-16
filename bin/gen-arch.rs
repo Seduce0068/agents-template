@@ -286,11 +286,12 @@ fn build_architecture_json(m: &RepoMetrics) -> String {
     {{ "id": "agy", "zone": "execution", "x": 506, "y": 188, "w": 190, "h": 72, "title": "Antigravity (agy)", "sub": "Top-Tier Reasoning Trump Card", "tier": "tier2", "status": "active", "role": "Scarce high-reasoning tasks and targeted reviews (agy -p)" }},
     {{ "id": "hermes", "zone": "execution", "x": 720, "y": 188, "w": 145, "h": 72, "title": "Hermes", "sub": "Paused (ESTOP)", "tier": "tier2", "status": "paused", "role": "Standby local harness paused via ESTOP" }},
     {{ "id": "retired", "zone": "execution", "x": 886, "y": 188, "w": 134, "h": 72, "title": "Pi / Orca", "sub": "Retired & Archived", "tier": "tier2", "status": "retired", "role": "Retired harnesses archived out of active routing" }},
-    {{ "id": "pc_gw", "zone": "hub", "x": 38, "y": 328, "w": 225, "h": 72, "title": "pc-bridge-gw", "sub": "Edge Allowlist Gateway", "tier": "tier1", "status": "active", "role": "Token auth and ALLOWED_TOOLS enforcement (fail-closed)" }},
-    {{ "id": "pc_mcp", "zone": "hub", "x": 290, "y": 328, "w": 230, "h": 72, "title": "pc-bridge-mcp", "sub": "Local MCP / Async Headless DSH", "tier": "tier1", "status": "active", "role": "Local systemd MCP server with allowed_roots confinement" }},
-    {{ "id": "agent_hub", "zone": "hub", "x": 548, "y": 328, "w": 220, "h": 72, "title": "agent-hub (Tier 1)", "sub": "Private State & hub-collect", "tier": "tier1", "status": "active", "role": "Private daily snapshot of state, context, and memory freshness" }},
-    {{ "id": "memory_mcp", "zone": "hub", "x": 796, "y": 328, "w": 224, "h": 72, "title": "Memory MCP", "sub": "Shared Knowledge Graph", "tier": "tier1", "status": "active", "role": "Cross-harness persistent entity/relation knowledge graph" }},
-    {{ "id": "repo_agents", "zone": "ssot", "x": 38, "y": 468, "w": 230, "h": 72, "title": "<owner>/agents-template", "sub": "Public SSOT · {skill_count} skills · {agents_chars} UTF-8 chars", "tier": "tier0", "status": "active", "role": "Core AGENTS.md, shared skills, drift/route/arch generators" }},
+    {{ "id": "pc_gw", "zone": "hub", "x": 38, "y": 328, "w": 185, "h": 72, "title": "pc-bridge-gw", "sub": "Edge Allowlist Gateway", "tier": "tier1", "status": "active", "role": "Token auth and ALLOWED_TOOLS enforcement (fail-closed)" }},
+    {{ "id": "pc_mcp", "zone": "hub", "x": 240, "y": 328, "w": 190, "h": 72, "title": "pc-bridge-mcp", "sub": "Local MCP / Async Headless DSH", "tier": "tier1", "status": "active", "role": "Local systemd MCP server with allowed_roots confinement" }},
+    {{ "id": "agent_hub", "zone": "hub", "x": 447, "y": 328, "w": 185, "h": 72, "title": "agent-hub (Tier 1)", "sub": "Private State & hub-collect", "tier": "tier1", "status": "active", "role": "Private daily snapshot of state, context, and memory freshness" }},
+    {{ "id": "memory_mcp", "zone": "hub", "x": 649, "y": 328, "w": 185, "h": 72, "title": "Memory MCP", "sub": "Shared Knowledge Graph", "tier": "tier1", "status": "active", "role": "Cross-harness persistent entity/relation knowledge graph" }},
+    {{ "id": "pocket_id", "zone": "hub", "x": 851, "y": 328, "w": 185, "h": 72, "title": "Pocket ID", "sub": "Passkey OIDC Provider", "tier": "tier1", "status": "active", "role": "Passkey-based OIDC identity provider behind Caddy + oauth2-proxy; OAuth client credentials for Pocket ID management API" }},
+    {{ "id": "repo_agents", "zone": "ssot", "x": 38, "y": 468, "w": 230, "h": 72, "title": "<owner>/agents-template", "sub": "SSOT · {skill_count} skills · {agents_chars} UTF-8 chars", "tier": "tier0", "status": "active", "role": "Core AGENTS.md, shared skills, drift/route/arch generators" }},
     {{ "id": "repo_dsh", "zone": "ssot", "x": 292, "y": 468, "w": 230, "h": 72, "title": "Seduce0068/dsh-config", "sub": "DSH Profiles & Spill Wrapper", "tier": "tier0", "status": "active", "role": "Thin overlay for DSH profiles (web/headless/agentrouter) and spill.rs" }},
     {{ "id": "repo_pg", "zone": "ssot", "x": 546, "y": 468, "w": 225, "h": 72, "title": "Seduce0068/policy-guard", "sub": "Lean 4 Verified Rules + Rust Hook", "tier": "tier0", "status": "active", "role": "Formally verified PreToolUse policy compiled to Rust binary" }},
     {{ "id": "remote_mcp", "zone": "ssot", "x": 796, "y": 468, "w": 224, "h": 72, "title": "Remote MCP Servers", "sub": "Keyless HTTP (Context7/DeepWiki/Exa/Tavily)", "tier": "tier0", "status": "active", "role": "Remote MCP servers over keyless HTTP transports (Context7, DeepWiki, Exa, Tavily)" }},
@@ -393,9 +394,10 @@ hub: "3. Unified PC Hub & Gateways (Tier 1)" {{
   memory_mcp: "Memory MCP\nShared Knowledge Graph" {{ style.border-radius: 10 }}
   pc_gw: "pc-bridge-gw\nEdge Allowlist Gateway" {{ style.border-radius: 10 }}
   pc_mcp: "pc-bridge-mcp\nLocal MCP / Async DSH" {{ style.border-radius: 10 }}
+  pocket_id: "Pocket ID\nPasskey OIDC Provider" {{ style.border-radius: 10 }}
 }}
 
-ssot: "4. SSOT & Config Repos (Tier 0 Public)" {{
+ssot: "4. SSOT & Config Repos" {{
   remote_mcp: "Remote MCP Servers\nKeyless HTTP (Context7/DeepWiki/Exa/Tavily)" {{ style.border-radius: 10 }}
   repo_agents: "<owner>/agents-template\n{skill_count} skills / {agents_chars} UTF-8 chars" {{ style.border-radius: 10 }}
   repo_dsh: "Seduce0068/dsh-config\nProfiles & Spill Wrapper" {{ style.border-radius: 10 }}
