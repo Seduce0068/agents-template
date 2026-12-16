@@ -6,7 +6,7 @@
 
 ## アーキテクチャ概要
 
-共通規約（`AGENTS.md`）・スキル（`skills/`）・リファレンス（`references/`）・MCP 定義例（`mcp.example.json`）を単一正本として管理し、`bin/` 配下の同期・検証スクリプト経由で各ハーネスへ展開します。
+共通規約（`AGENTS.md`）・スキル（`skills/`）・リファレンス（`references/`）・MCP 定義例を単一正本として管理し、`bin/` の同期スクリプトで各ハーネスへ展開します。
 
 ```mermaid
 flowchart LR
@@ -20,7 +20,7 @@ flowchart LR
   SSOT --> ARCH
 ```
 
-詳細な 5 層構成図・フロー図・依存グラフは [`docs/architecture/README.md`](./docs/architecture/README.md)（`01-architecture.d2` / `02-flows.d2` / `03-dependencies.d2`）を参照してください。
+詳細な 5 層構成図・フロー図・依存グラフは [`docs/architecture/README.md`](./docs/architecture/README.md) を参照してください。
 
 ## クイックスタート
 
