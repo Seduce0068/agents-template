@@ -246,9 +246,10 @@ should_run_target() {
   if [[ "$TARGETS" == "all" ]]; then
     return 0
   fi
-  local IFS=','
+  local -a items=()
   local item
-  for item in $TARGETS; do
+  IFS=',' read -r -a items <<< "$TARGETS"
+  for item in "${items[@]}"; do
     if [[ "$item" == "$want" ]]; then
       return 0
     fi
@@ -260,9 +261,10 @@ validate_targets() {
   if [[ "$TARGETS" == "all" ]]; then
     return 0
   fi
-  local IFS=','
+  local -a items=()
   local item
-  for item in $TARGETS; do
+  IFS=',' read -r -a items <<< "$TARGETS"
+  for item in "${items[@]}"; do
     case "$item" in
       claude|opencode|gemini|codex) ;;
       *)
