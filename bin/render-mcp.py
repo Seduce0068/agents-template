@@ -111,6 +111,8 @@ def servers_object(text: str):
     if a == -1:
         return None
     b = text.find("{", a)
+    if b == -1:
+        return None
     depth = 0
     in_str = False
     esc = False
@@ -150,9 +152,10 @@ def servers_object(text: str):
     return None
 
 
-def key_block(text: str, name: str):
+def key_block(text: str, name: str, start_pos: int = 0, end_pos: int | None = None):
     pat = f'"{name}"'
-    idx = text.find(pat)
+    limit = len(text) if end_pos is None else end_pos
+    idx = text.find(pat, start_pos, limit)
     while idx != -1:
         j = idx + len(pat)
         while j < len(text) and text[j] in " \t\r\n":
@@ -198,7 +201,7 @@ def key_block(text: str, name: str):
                         if depth == 0:
                             return idx, m + 1
                     m += 1
-        idx = text.find(pat, idx + 1)
+        idx = text.find(pat, idx + 1, limit)
     return None
 
 
@@ -215,31 +218,37 @@ def opencode_value(spec: dict) -> dict:
 
 
 def write_opencode(servers: dict) -> str:
+    if not OPENCODE.exists():
+        return "opencode: config not found (skipped)"
     text = OPENCODE.read_text()
     bounds = servers_object(text)
     if not bounds:
         return "opencode: servers object not found (skipped)"
-    _, close = bounds
+    open_idx, close = bounds
     changed = 0
     for name, spec in servers.items():
         block = json.dumps(opencode_value(spec), indent=2, ensure_ascii=False)
         block = block.replace("\n", "\n      ")
         block = f'      "{name}": {block}'
-        found = key_block(text, name)
+        found = key_block(text, name, open_idx + 1, close)
         if found:
             start, end = found
             text = text[:start] + block.lstrip() + text[end:]
         else:
             before = text[:close].rstrip()
-            if not before.endswith(","):
+            if not before.endswith(("{", ",")):
                 before += ","
             text = before + "\n" + block + "\n    " + text[close:]
         bounds = servers_object(text)
-        close = bounds[1]
+        if not bounds:
+            raise RuntimeError("opencode: servers object lost while merging")
+        open_idx, close = bounds
         changed += 1
     # 検証
     json.loads(strip_jsonc(text))
-    shutil.copy2(OPENCODE, "/tmp/opencode-opencode.jsonc.bak")
+    backup = OPENCODE.with_name(f"{OPENCODE.name}.bak")
+    shutil.copy2(OPENCODE, backup)
+    backup.chmod(0o600)
     OPENCODE.write_text(text)
     return f"opencode: {changed} servers merged"
 
@@ -253,10 +262,13 @@ def write_antigravity(servers: dict) -> str:
             if spec["headers"]:
                 v["headers"] = spec["headers"]
         else:
+            if not spec["command"]:
+                raise ValueError(f"server '{name}' has an empty command")
             v = {"command": spec["command"][0], "args": spec["command"][1:]}
             if spec["env"]:
                 v["env"] = spec["env"]
         cur[name] = v
+    ANTIGRAVITY.parent.mkdir(parents=True, exist_ok=True)
     ANTIGRAVITY.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
     ANTIGRAVITY.chmod(0o600)
     return f"antigravity: {len(cur)} servers"
