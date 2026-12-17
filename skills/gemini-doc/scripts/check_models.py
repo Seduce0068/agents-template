@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import argparse
 import glob
+import http.client
 import json
 import os
 import re
@@ -30,6 +31,7 @@ import ssl
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 BASE = "https://generativelanguage.googleapis.com/v1beta"
@@ -137,14 +139,18 @@ def resolve_key(credential_store: str) -> tuple[str, str]:
         except Exception as exc:  # 破損ファイルは次の候補へ
             print(f"WARN: 資格情報ストアを読めません: {mask(exc)}", file=sys.stderr)
             continue
-        refs = (data or {}).get("refs") or {}
+        if not isinstance(data, dict):
+            continue
+        refs = data.get("refs")
+        if not isinstance(refs, dict):
+            continue
         value = refs.get("GOOGLE_API_KEY")
-        if value:
+        if value is not None and str(value).strip():
             print(
                 f"NOTE: DSH資格情報ストアから GOOGLE_API_KEY を読みます（値は表示しません）: {path}",
                 file=sys.stderr,
             )
-            return str(value), f"DSH credential store ({path})"
+            return str(value).strip(), f"DSH credential store ({path})"
     return "", ""
 
 
@@ -177,11 +183,23 @@ def configured_models(yaml) -> list[str]:
             for entry in entries:
                 if not isinstance(entry, dict) or entry.get("id") != "llm-pi-ai":
                     continue
-                providers = ((entry.get("config") or {}).get("providers") or {})
-                google = providers.get("google") or {}
-                for model in google.get("models") or []:
+                config = entry.get("config")
+                if not isinstance(config, dict):
+                    continue
+                providers = config.get("providers")
+                if not isinstance(providers, dict):
+                    continue
+                google = providers.get("google")
+                if not isinstance(google, dict):
+                    continue
+                models = google.get("models")
+                if not isinstance(models, list):
+                    continue
+                for model in models:
+                    if not isinstance(model, dict):
+                        continue
                     mid = model.get("id")
-                    if mid and mid not in found:
+                    if isinstance(mid, str) and mid and mid not in found:
                         found.append(mid)
         if found:
             break
@@ -192,17 +210,24 @@ def api(path: str, key: str, *, method: str = "GET", body: dict | None = None,
         timeout: int = 90, retries: int = 3):
     """Gemini API 呼び出し。SSL/接続エラーは指数バックオフ（2,4,8秒）で再試行する。"""
     data = json.dumps(body).encode("utf-8") if body is not None else None
+    attempts = max(1, retries)
     last_error = ""
-    for attempt in range(retries):
+    for attempt in range(attempts):
         request = urllib.request.Request(BASE + path, data=data, method=method)
         request.add_header("x-goog-api-key", key)
         request.add_header("Content-Type", "application/json")
         try:
             with urllib.request.urlopen(request, timeout=timeout) as response:
-                return response.status, json.loads(response.read().decode("utf-8"))
+                raw = response.read().decode("utf-8", errors="replace")
+                try:
+                    return response.status, json.loads(raw)
+                except json.JSONDecodeError as exc:
+                    return response.status, {
+                        "error": {"status": "INVALID_JSON", "message": f"invalid JSON response: {exc}"}
+                    }
         except urllib.error.HTTPError as exc:
             try:
-                payload = json.loads(exc.read().decode("utf-8"))
+                payload = json.loads(exc.read().decode("utf-8", errors="replace"))
             except Exception:
                 payload = {}
             return exc.code, payload
@@ -213,7 +238,10 @@ def api(path: str, key: str, *, method: str = "GET", body: dict | None = None,
                 last_error = f"SSL error: {exc.reason}"
             else:
                 last_error = f"connection error: {exc.reason}"
-        time.sleep(min(2 ** attempt, 8))
+        except (TimeoutError, http.client.HTTPException, OSError) as exc:
+            last_error = f"network error: {exc}"
+        if attempt + 1 < attempts:
+            time.sleep(min(2 ** (attempt + 1), 8))
     return 0, {"error": {"status": "NETWORK", "message": last_error or "unknown network error"}}
 
 
@@ -226,14 +254,16 @@ def extract_text(payload: dict) -> str:
 
 
 def probe_one(key: str, model: str, delay: float, retry_wait: float) -> dict:
+    quoted_model = urllib.parse.quote(model, safe="")
     started = time.time()
-    status, payload = api(f"/models/{model}:generateContent", key, method="POST", body=PROBE_BODY)
+    status, payload = api(f"/models/{quoted_model}:generateContent", key, method="POST", body=PROBE_BODY)
     if status in (429, 503):
-        time.sleep(retry_wait)
+        time.sleep(max(0.0, retry_wait))
         started = time.time()
-        status, payload = api(f"/models/{model}:generateContent", key, method="POST", body=PROBE_BODY)
+        status, payload = api(f"/models/{quoted_model}:generateContent", key, method="POST", body=PROBE_BODY)
     elapsed = round(time.time() - started, 2)
-    time.sleep(delay)
+    if delay > 0:
+        time.sleep(delay)
 
     result = {
         "model": model,
@@ -288,6 +318,10 @@ def main() -> int:
     parser.add_argument("--json", dest="json_path", default="", help="結果をJSONで保存するパス")
     parser.add_argument("--force", action="store_true", help="--json の出力先を上書きする")
     args = parser.parse_args()
+    if args.delay < 0:
+        parser.error("--delay は 0 以上を指定してください")
+    if args.retry_wait < 0:
+        parser.error("--retry-wait は 0 以上を指定してください")
 
     key, source = resolve_key(args.credential_store)
     if not key:
@@ -336,7 +370,10 @@ def main() -> int:
             configured = list(DEFAULT_MODELS)
         models = configured
     print(f"probe: {len(models)} モデル（間隔 {args.delay}s）")
-    results = [probe_one(key, model, args.delay, args.retry_wait) for model in models]
+    results = [
+        probe_one(key, model, args.delay if idx + 1 < len(models) else 0.0, args.retry_wait)
+        for idx, model in enumerate(models)
+    ]
     print()
     for result in results:
         print(fmt_row(result))

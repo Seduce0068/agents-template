@@ -11,23 +11,18 @@
 # 個人の文脈（ローカル専用。公開リポジトリに含めない）
 profile/
 
-# 生成物（正本と生成器から再生成できる）。差分検出は bin/check.sh で行う。
+# 生成物（正本と生成器から再生成できる）。差分検出は bin/check.rs で行う。
 generated/
 
 # ローカル MCP レジストリ（資格情報を含む）
 mcp.json
 
-# 秘密・ローカル上書きファイル（誤コミット防止。見本ファイルは否定パターンで戻す）
+# 資格情報ファイル（誤追跡防止の第一防御。Tier 0 Public SSOT のため必須）
 .env
 .env.*
 !.env.example
-!.env.example.*
-*.key
 *.pem
-*.p12
-*.pfx
-secrets/
-AGENTS.local.md
-AGENTS.local.*
-!*.example.*
-.agent-bridge/
+*.key
+id_rsa*
+id_ed25519*
+credentials*.json

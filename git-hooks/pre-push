@@ -13,6 +13,7 @@ set -o pipefail
 
 readonly ZERO_SHA_RE='^0+$'
 readonly NOREPLY_SUFFIX='@users.noreply.github.com'
+readonly GITHUB_NOREPLY_EXACT='noreply@github.com'
 readonly LOCALHOST_SUFFIX='@localhost'
 
 log() { printf 'pre-push: %s\n' "$*" >&2; }
@@ -38,13 +39,13 @@ mask_email() {
   fi
 }
 
-# *@users.noreply.github.com と *@localhost のみ許可する
+# *@users.noreply.github.com、noreply@github.com、*@localhost のみ許可する
 is_allowed_email() {
   local email=${1-} lower
   [[ -n $email ]] || return 1
   lower=$(printf '%s' "$email" | tr '[:upper:]' '[:lower:]')
   case $lower in
-    *"$NOREPLY_SUFFIX" | *"$LOCALHOST_SUFFIX") return 0 ;;
+    *"$NOREPLY_SUFFIX" | "$GITHUB_NOREPLY_EXACT" | *"$LOCALHOST_SUFFIX") return 0 ;;
     *) return 1 ;;
   esac
 }
@@ -135,7 +136,7 @@ while read -r local_ref local_sha remote_ref remote_sha _extra; do
   if [[ -n $betterleaks_bin ]]; then
     bl_config=()
     [[ -f .betterleaks.toml ]] && bl_config=(--config .betterleaks.toml)
-    bl_out=$("$betterleaks_bin" git --no-banner --redact "${bl_config[@]}" --exit-code 1 --log-opts "$range" . 2>&1)
+    bl_out=$("$betterleaks_bin" git --no-banner --redact ${bl_config[@]+"${bl_config[@]}"} --exit-code 1 --log-opts "$range" . 2>&1)
     bl_rc=$?
     if (( bl_rc != 0 )); then
       log "ブロック: betterleaks が対象範囲 ($range) で秘密情報の候補を検出しました (exit=$bl_rc)"

@@ -91,8 +91,11 @@ fn handle_line(line: &str, totals: &mut Totals, subagent: &mut bool) {
         let parent = event
             .get("parentSession")
             .or_else(|| data.get("parentSession"));
-        if parent.and_then(|v| v.as_str()).is_some() {
-            *subagent = true;
+        let is_subagent = parent
+            .and_then(|v| v.as_str())
+            .is_some_and(|s| !s.trim().is_empty());
+        *subagent = is_subagent;
+        if is_subagent {
             totals.subagent_sessions += 1;
         }
         return;
@@ -125,7 +128,7 @@ fn scan_zstd(files: &[PathBuf], totals: &mut Totals) {
         return;
     }
     let Ok(mut child) = Command::new("zstd")
-        .arg("-dc")
+        .args(["-dc", "--"])
         .args(files)
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -149,15 +152,16 @@ fn epoch_secs() -> u64 {
 
 fn main() -> ExitCode {
     let home = home();
-    let sessions = env::var("DSH_SESSIONS_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|_| home.join(".dsh/sessions"));
-    let archive = env::var("DSH_ARCHIVE_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|_| home.join(".dsh/archive"));
-    let out = env::var("TOKEN_SAVINGS_OUT")
-        .map(PathBuf::from)
-        .unwrap_or_else(|_| home.join(".local/state/token-savings.json"));
+    let env_path = |key: &str, default: PathBuf| {
+        env::var(key)
+            .ok()
+            .filter(|v| !v.trim().is_empty())
+            .map(PathBuf::from)
+            .unwrap_or(default)
+    };
+    let sessions = env_path("DSH_SESSIONS_DIR", home.join(".dsh/sessions"));
+    let archive = env_path("DSH_ARCHIVE_DIR", home.join(".dsh/archive"));
+    let out = env_path("TOKEN_SAVINGS_OUT", home.join(".local/state/token-savings.json"));
 
     let mut zstd = Vec::new();
     let mut plain = Vec::new();
@@ -203,7 +207,9 @@ fn main() -> ExitCode {
         ]
     });
 
-    if let Some(parent) = out.parent() {
+    if let Some(parent) = out.parent()
+        && !parent.as_os_str().is_empty()
+    {
         let _ = fs::create_dir_all(parent);
     }
     match serde_json::to_string_pretty(&document) {
@@ -227,4 +233,26 @@ fn main() -> ExitCode {
     println!("  subagent sessions:      {}", totals.subagent_sessions);
     println!("  subagent input tokens:  {}", totals.subagent_input_tokens);
     ExitCode::SUCCESS
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Cursor;
+
+    #[test]
+    fn resets_subagent_flag_on_next_parent_session_in_batch() {
+        let stream = concat!(
+            "{\"type\":\"session\",\"parentSession\":\"parent-1\"}\n",
+            "{\"type\":\"step\",\"data\":{\"usage\":{\"inputTokens\":100,\"outputTokens\":10,\"cacheReadTokens\":20}}}\n",
+            "{\"type\":\"session\"}\n",
+            "{\"type\":\"step\",\"data\":{\"usage\":{\"inputTokens\":500,\"outputTokens\":50,\"cacheReadTokens\":40}}}\n",
+        );
+        let mut totals = Totals::default();
+        read_lines(Cursor::new(stream), &mut totals);
+        assert_eq!(totals.sessions, 2);
+        assert_eq!(totals.subagent_sessions, 1);
+        assert_eq!(totals.input_tokens, 600);
+        assert_eq!(totals.subagent_input_tokens, 100);
+    }
 }

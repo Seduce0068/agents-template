@@ -10,7 +10,7 @@ filter.matchesAny(attributes["path"], [`(?:^|/)generated/`, `(?:^|/)\.serena/`])
 # personal skills and all other files are scanned with the default rules.
 filter = '''
 filter.matchesAny(attributes["path"], [
-  `(?:^|/)skills/azure-[^/]+/`,
+  `(?:^|/)skills(?:-(?:azure|archive))?/azure-[^/]+/`,
   `(?:^|/)skills/modern-web-guidance/`,
   `(?:^|/)skills/entra-[^/]+/`,
   `(?:^|/)skills/test-spec/`,
@@ -28,6 +28,7 @@ filter.matchesAny(attributes["path"], [
   `postgresql://user:`,
   `Password: `,
   `Key', '`,
+  `password: token,`,
 ])
 '''
 
