@@ -2,8 +2,8 @@
   "schemaVersion": "1.0.0",
   "tier": "tier0-public",
   "ssotMetrics": {
-    "agentsMdLines": 195,
-    "agentsMdChars": 9540,
+    "agentsMdLines": 192,
+    "agentsMdChars": 9241,
     "activeSkillsCount": 68,
     "harnessOverlays": ["agy", "opencode"],
     "binScriptsCount": 13,

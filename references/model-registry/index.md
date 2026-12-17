@@ -42,7 +42,7 @@ DSH のサブエージェント設定に登録され、実際に選択できる�
 
 | モデル | 状態 | verified.at | コスト（24h 実測） |
 | --- | --- | --- | --- |
-| [beam-contributor](models/beam-contributor.md) | candidate | 2026-12-06 | 未確認（登録のみ。疎通未実施） |
+| [beam-contributor](models/beam-contributor.md) | candidate | 2026-12-16 | 疎通済み、費用未計測 |
 | [console-google/gemini-2.5-flash-lite](models/console-google-gemini-2.5-flash-lite.md) | candidate | 2026-11-30 | 未確認（GUI 許可済み・無料枠の候補、実測なし） |
 | [console-nvidia/nemotron-3-nano-omni-30b-a3b-reasoning](models/console-nvidia-nemotron-3-nano.md) | candidate | 2026-11-30 | 未確認（GUI 許可済み・NIM 無料条件は未検証） |
 | [console-nvidia/nemotron-3.5-lightning-30b-a3b](models/console-nvidia-nemotron-3.5-lightning.md) | candidate | 2026-11-30 | 未確認（GUI 許可済み・NIM 無料条件は未検証） |
@@ -59,5 +59,5 @@ DSH の GUI（プラグイン → サブエージェント → エージェン�
 
 ## archived（非参照）
 
-[アーカイブ一覧](archive/index.md) を参照。
+アーカイブ済みモデルは公開テンプレートには含めません。
 アーカイブ済みのモデルは選択してはならない。
