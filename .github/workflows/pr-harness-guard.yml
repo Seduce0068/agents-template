@@ -14,6 +14,7 @@ concurrency:
 jobs:
   check-author-harness:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - name: Verify Author-Harness metadata in PR body
         env:

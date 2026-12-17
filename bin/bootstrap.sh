@@ -271,15 +271,17 @@ if [[ "$SKIP_OPENCODE" -eq 1 ]]; then
 elif have opencode; then
   log "opencode: $(opencode --version 2>/dev/null | head -1)"
 else
-  TMP_INSTALL="$(mktemp)"
   if [[ "$APPLY" -eq 1 ]]; then
-    curl -fsSL https://opencode.ai/install -o "$TMP_INSTALL"
-    if [[ -n "$OPENCODE_VERSION" ]]; then
-      bash "$TMP_INSTALL" --no-modify-path --version "$OPENCODE_VERSION"
-    else
-      bash "$TMP_INSTALL" --no-modify-path
-    fi
-    rm -f "$TMP_INSTALL"
+    TMP_INSTALL="$(mktemp)"
+    (
+      trap 'rm -f -- "$TMP_INSTALL"' EXIT
+      curl -fsSL https://opencode.ai/install -o "$TMP_INSTALL"
+      if [[ -n "$OPENCODE_VERSION" ]]; then
+        bash "$TMP_INSTALL" --no-modify-path --version "$OPENCODE_VERSION"
+      else
+        bash "$TMP_INSTALL" --no-modify-path
+      fi
+    )
   else
     log "[dry-run] curl https://opencode.ai/install -> bash --no-modify-path"
   fi

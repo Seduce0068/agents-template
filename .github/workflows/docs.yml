@@ -14,6 +14,7 @@ concurrency:
 jobs:
   lint:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
@@ -30,20 +31,20 @@ jobs:
 
       - name: test-check-routes
         run: >-
-          rustc --edition 2024 --test bin/check-routes.rs -o /tmp/check-routes-test &&
-          /tmp/check-routes-test
+          rustc --edition 2024 --test bin/check-routes.rs -o "${RUNNER_TEMP}/check-routes-test" &&
+          "${RUNNER_TEMP}/check-routes-test"
 
       - name: check-routes
         run: >-
-          rustc --edition 2024 bin/check-routes.rs -o /tmp/check-routes &&
-          /tmp/check-routes --agents-home . --gemini-md harness/agy/GEMINI.md
+          rustc --edition 2024 bin/check-routes.rs -o "${RUNNER_TEMP}/check-routes" &&
+          "${RUNNER_TEMP}/check-routes" --agents-home . --gemini-md harness/agy/GEMINI.md
 
       - name: test-gen-arch
         run: >-
-          rustc --edition 2024 --test bin/gen-arch.rs -o /tmp/gen-arch-test &&
-          /tmp/gen-arch-test
+          rustc --edition 2024 --test bin/gen-arch.rs -o "${RUNNER_TEMP}/gen-arch-test" &&
+          "${RUNNER_TEMP}/gen-arch-test"
 
       - name: gen-arch freshness check
         run: >-
-          rustc --edition 2024 bin/gen-arch.rs -o /tmp/gen-arch &&
-          /tmp/gen-arch --agents-home . --check
+          rustc --edition 2024 bin/gen-arch.rs -o "${RUNNER_TEMP}/gen-arch" &&
+          "${RUNNER_TEMP}/gen-arch" --agents-home . --check
