@@ -4,7 +4,7 @@
 # Gitleaks 開発陣の後継ツール。main は v2 開発中のため v1 タグにピン留めする。
 repos:
   - repo: https://github.com/betterleaks/betterleaks
-    rev: 39d5bdcf34db54e944facac5cf6e8b03db5e2b99 # v1.10.1
+    rev: v1.10.1
     hooks:
       - id: betterleaks-system
         name: Betterleaks (staged files)
