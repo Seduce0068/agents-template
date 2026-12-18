@@ -225,7 +225,7 @@ run_opencode_assist() {
     fi
   fi
 
-  printf 'INFO     推奨ゼロ保持無料モデル（2026-12-03 確認）: %s / opencode/hy4-flash-free\n' "$ASSIST_MODEL"
+  printf 'INFO     推奨ゼロ保持無料モデル: %s / opencode/mimo-v2.6-flash-free\n' "$ASSIST_MODEL"
   printf 'INFO     学習利用ありの無料モデル（big-pickle / iceman-free 等）は選ばないでください。\n'
   printf 'INFO     権限確認は自動承認しません（--auto 不使用）。パス・外部送信・秘密ファイルを毎回確認してください。\n'
 
@@ -246,10 +246,9 @@ should_run_target() {
   if [[ "$TARGETS" == "all" ]]; then
     return 0
   fi
-  local -a items=()
+  local IFS=','
   local item
-  IFS=',' read -r -a items <<< "$TARGETS"
-  for item in "${items[@]}"; do
+  for item in $TARGETS; do
     if [[ "$item" == "$want" ]]; then
       return 0
     fi
@@ -261,10 +260,9 @@ validate_targets() {
   if [[ "$TARGETS" == "all" ]]; then
     return 0
   fi
-  local -a items=()
+  local IFS=','
   local item
-  IFS=',' read -r -a items <<< "$TARGETS"
-  for item in "${items[@]}"; do
+  for item in $TARGETS; do
     case "$item" in
       claude|opencode|gemini|codex) ;;
       *)

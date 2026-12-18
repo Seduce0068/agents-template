@@ -3,7 +3,8 @@
 # 仕様の要点:
 #   - stdin の "<local ref> <local sha> <remote ref> <remote sha>" を読む。
 #   - local sha が全ゼロ（削除 push）はスキップ。
-#   - remote sha が全ゼロ（新規ブランチ）は `git rev-list -n 50 <local sha>` を対象、
+#   - remote sha が全ゼロ（新規ブランチ／タグ）は、push 先リモートにまだ無い
+#     コミットのみ（`<local sha> --not --remotes=<remote>`）を対象とする。
 #     それ以外は `<remote sha>..<local sha>` を対象とする。
 #   - author/committer の email が *@users.noreply.github.com と *@localhost 以外ならブロック（表示はマスク）。
 #   - betterleaks があれば対象範囲を秘密情報スキャンし、検出時はブロック。無ければ email 検査のみ。
@@ -13,6 +14,7 @@ set -o pipefail
 
 readonly ZERO_SHA_RE='^0+$'
 readonly NOREPLY_SUFFIX='@users.noreply.github.com'
+readonly GITHUB_NOREPLY_EXACT='noreply@github.com'
 readonly LOCALHOST_SUFFIX='@localhost'
 
 log() { printf 'pre-push: %s\n' "$*" >&2; }
@@ -38,23 +40,26 @@ mask_email() {
   fi
 }
 
-# *@users.noreply.github.com と *@localhost のみ許可する
+# *@users.noreply.github.com、noreply@github.com、*@localhost のみ許可する
 is_allowed_email() {
   local email=${1-} lower
   [[ -n $email ]] || return 1
   lower=$(printf '%s' "$email" | tr '[:upper:]' '[:lower:]')
   case $lower in
-    *"$NOREPLY_SUFFIX" | *"$LOCALHOST_SUFFIX") return 0 ;;
+    *"$NOREPLY_SUFFIX" | "$GITHUB_NOREPLY_EXACT" | *"$LOCALHOST_SUFFIX") return 0 ;;
     *) return 1 ;;
   esac
 }
 
-# betterleaks の所在（PATH 優先、無ければ ~/.local/bin を確認）
+# betterleaks の所在（PATH 優先、無ければ ~/.local/bin、~/.cargo/bin を確認）
 find_betterleaks() {
   local found
   found=$(command -v betterleaks 2>/dev/null || true)
   if [[ -z $found && -n ${HOME:-} && -x $HOME/.local/bin/betterleaks ]]; then
     found=$HOME/.local/bin/betterleaks
+  fi
+  if [[ -z $found && -n ${HOME:-} && -x $HOME/.cargo/bin/betterleaks ]]; then
+    found=$HOME/.cargo/bin/betterleaks
   fi
   printf '%s' "$found"
 }
@@ -70,6 +75,8 @@ fi
 betterleaks_bin=$(find_betterleaks)
 blocked=0
 checked_refs=0
+# pre-push の第 1 引数は push 先リモート名（ローカル名）。tracking ref の除外に使う。
+remote_name=${1:-origin}
 
 while read -r local_ref local_sha remote_ref remote_sha _extra; do
   [[ -n ${local_ref:-} ]] || continue
@@ -80,12 +87,12 @@ while read -r local_ref local_sha remote_ref remote_sha _extra; do
   fi
 
   if [[ $remote_sha =~ $ZERO_SHA_RE ]]; then
-    if ! commits=$(git rev-list -n 50 "$local_sha" 2>/dev/null); then
+    if ! commits=$(git rev-list "$local_sha" --not --remotes="$remote_name" 2>/dev/null); then
       log "ブロック: ${remote_ref:-?} の対象コミットを列挙できません (local=${local_sha})"
       blocked=1
       continue
     fi
-    range="-n 50 $local_sha"
+    range="$local_sha --not --remotes=$remote_name"
   else
     if ! commits=$(git rev-list "$remote_sha..$local_sha" 2>/dev/null); then
       log "ブロック: ${remote_ref:-?} の対象コミットを列挙できません (${remote_sha}..${local_sha})"
@@ -131,11 +138,11 @@ while read -r local_ref local_sha remote_ref remote_sha _extra; do
     blocked=1
   fi
 
-  # 秘密情報スキャン（betterleaks がある場合のみ）
+  # 秘密情報スキャン（betterleaks がある場合のみ。env 上書きと inline allow を無効化）
   if [[ -n $betterleaks_bin ]]; then
     bl_config=()
     [[ -f .betterleaks.toml ]] && bl_config=(--config .betterleaks.toml)
-    bl_out=$("$betterleaks_bin" git --no-banner --redact "${bl_config[@]}" --exit-code 1 --log-opts "$range" . 2>&1)
+    bl_out=$(env -u BETTERLEAKS_CONFIG -u GITLEAKS_CONFIG -u BETTERLEAKS_CONFIG_TOML -u GITLEAKS_CONFIG_TOML       "$betterleaks_bin" git --no-banner --redact --ignore-gitleaks-allow       ${bl_config[@]+"${bl_config[@]}"} --exit-code 1 --log-opts "$range" . 2>&1)
     bl_rc=$?
     if (( bl_rc != 0 )); then
       log "ブロック: betterleaks が対象範囲 ($range) で秘密情報の候補を検出しました (exit=$bl_rc)"
@@ -143,9 +150,11 @@ while read -r local_ref local_sha remote_ref remote_sha _extra; do
       if [[ -n $summary ]]; then
         log "$summary"
       fi
-      log '詳細は手元で `betterleaks git --no-banner --redact --log-opts "'"$range"'" .` を実行して確認してください'
+      log '詳細は手元で `betterleaks git --no-banner --redact --ignore-gitleaks-allow --log-opts "'"$range"'" .` を実行して確認してください'
       blocked=1
     fi
+  else
+    log '警告: betterleaks が見つからないため秘密情報スキャンをスキップしました（email 検査のみ実施）'
   fi
 done
 

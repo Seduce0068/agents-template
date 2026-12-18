@@ -141,8 +141,9 @@ struct Server {
 fn load_servers() -> Result<Vec<Server>, String> {
     let path = agents_root().join("mcp.json");
     let text = fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
     let doc: serde_json::Value =
-        serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
+        serde_json::from_str(text).map_err(|e| format!("{}: {e}", path.display()))?;
     let servers = doc
         .get("servers")
         .and_then(|v| v.as_object())
@@ -154,6 +155,14 @@ fn load_servers() -> Result<Vec<Server>, String> {
             let Some(h) = harnesses.and_then(|h| h.get(key)) else {
                 return (None, None);
             };
+            if h.get("supported").and_then(|v| v.as_bool()) == Some(false) {
+                let reason = h
+                    .get("reason")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("unsupported")
+                    .to_string();
+                return (None, Some(reason));
+            }
             if let Some(reason) = h.get("reason").and_then(|v| v.as_str()) {
                 return (None, Some(reason.to_string()));
             }

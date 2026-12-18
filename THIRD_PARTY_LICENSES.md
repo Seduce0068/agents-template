@@ -1,6 +1,8 @@
 # Third-Party Licenses（外部導入スキルのライセンス一覧）
 
-本リポジトリ本体は [AGPL-3.0](LICENSE) で公開しています。`skills/` 配下には、再現性とオフライン検証のため外部リポジトリ由来のスキル実ファイルを同梱しています（出典とコミットハッシュは `.skill-lock.json` に記録）。
+本リポジトリ本体は [AGPL-3.0](LICENSE) で公開しています。`skills/` 配下には、再現性とオフライン検証のため外部リポジトリ由来のスキル実ファイルを同梱しています（`.skill-lock.json` 管理下のスキルは出典とハッシュを記録し、個別導入スキルは各スキル配下の `LICENSE` ファイルに著作権表示・ライセンス条文を同梱しています）。
+
+## 1. `.skill-lock.json` 管理下の外部スキル
 
 2026-12-14 時点で GitHub API により確認した出典リポジトリ別ライセンスは以下のとおりです。すべて **MIT** または **Apache-2.0** であり、AGPL-3.0 と両立します。
 
@@ -15,7 +17,21 @@
 | `mattpocock/skills` | 1 | MIT |
 | `vercel-labs/skills` | 1 | MIT |
 
+## 2. 個別導入の外部スキル（`skills/*/LICENSE*` 同梱）
+
+| スキル | 著作権表示 | SPDX ライセンス | ライセンスファイル |
+| :--- | :--- | :--- | :--- |
+| `imogui` | Copyright (c) 2026 MaryCache | MIT | `skills/imogui/LICENSE` |
+| `imozuru` | Copyright (c) 2026 MaryCache | MIT | `skills/imozuru/LICENSE` |
+| `tear` | Copyright (c) 2026 Anomaly | MIT | `skills/tear/LICENSE` |
+| `yomiyasu` | Copyright (c) 2026 nanaism | MIT | `skills/yomiyasu/LICENSE` |
+| `yomiyasu`（Unicode データ） | Copyright © 1991-2026 Unicode, Inc. | Unicode-3.0 | `skills/yomiyasu/UNICODE-LICENSE.txt` |
+
+## 3. リファレンス配下のサードパーティ通知
+
+- [`references/anthropics-skills/THIRD_PARTY_NOTICES.md`](references/anthropics-skills/THIRD_PARTY_NOTICES.md)：Anthropic 由来リファレンスに関するサードパーティ通知一覧。
+
 ## 確認・運用ルール
 
-- 新規に外部スキルを取り込む際は、出典リポジトリのライセンスを確認し、本一覧および `.skill-lock.json` を更新します。
+- 新規に外部スキルを取り込む際は、出典リポジトリのライセンスを確認し、本一覧および `.skill-lock.json`（または個別 `LICENSE` ファイル）を更新します。
 - 各スキルの著作権はそれぞれの出典元著作者に帰属します。

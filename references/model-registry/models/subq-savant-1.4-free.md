@@ -21,7 +21,7 @@ status: active
 | モデル ID | `opencode-go-responses/subq-savant-1.4-free` |
 | 表示名 | SubQ Savant 1.4 Free |
 | プロバイダ | `opencode-go-responses`（`api: openai-responses`） |
-| 状態 | active（`agent-default-model` および `allowedModels` に設定済み） |
+| 状態 | active（`allowedModels` に設定済み。既定モデルは `muse-ember-1.1-free`） |
 | 初回確認 | 2026-12-06（ユーザー情報） |
 | 最終検証 | 2026-12-06T20:35:01+09:00 |
 

@@ -54,11 +54,15 @@ struct Agent {
 
 /// frontmatter と本文を分離する。frontmatter は `---` で囲まれた単純な key: value。
 fn split_frontmatter(text: &str) -> Option<(BTreeMap<String, String>, String)> {
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let rest = text.strip_prefix("---\n").or_else(|| text.strip_prefix("---\r\n"))?;
     let end = rest.find("\n---")?;
     let front = &rest[..end];
     let after = &rest[end + 4..];
-    let after = after.strip_prefix('\n').unwrap_or(after);
+    let after = after
+        .strip_prefix("\r\n")
+        .or_else(|| after.strip_prefix('\n'))
+        .unwrap_or(after);
     let mut map = BTreeMap::new();
     for line in front.lines() {
         let Some((k, v)) = line.split_once(':') else { continue };
@@ -94,7 +98,20 @@ fn load_agents() -> Result<Vec<Agent>, String> {
         out.push(Agent {
             name,
             description: fm.get("description").cloned().unwrap_or_default(),
-            access: fm.get("access").cloned().unwrap_or_else(|| "read-only".into()),
+            access: {
+                let access = fm
+                    .get("access")
+                    .cloned()
+                    .unwrap_or_else(|| "read-only".into());
+                if access != "read-only" && access != "tests-only" {
+                    return Err(format!(
+                        "{}: unknown access '{}' (allowed: read-only, tests-only)",
+                        path.display(),
+                        access
+                    ));
+                }
+                access
+            },
             body: body.trim_start_matches('\n').trim_end().to_string(),
         });
     }
@@ -311,10 +328,17 @@ fn main() -> ExitCode {
         // ホーム直下 $DSH_HOME/cordis.patch.yml が生成物と一致するかを検査する。
         let expected = render_dsh_presets(&agents);
         let mut drift = false;
-        for home_env in ["DSH_HOME", "DSH_AGENTROUTER_HOME"] {
-            let _ = home_env;
-        }
-        let homes = [home().join(".dsh"), home().join(".dsh-agentrouter")];
+        let dsh_home = env::var("DSH_HOME")
+            .ok()
+            .filter(|v| !v.trim().is_empty())
+            .map(PathBuf::from)
+            .unwrap_or_else(|| home().join(".dsh"));
+        let agentrouter_home = env::var("DSH_AGENTROUTER_HOME")
+            .ok()
+            .filter(|v| !v.trim().is_empty())
+            .map(PathBuf::from)
+            .unwrap_or_else(|| home().join(".dsh-agentrouter"));
+        let homes = [dsh_home, agentrouter_home];
         for h in &homes {
             let path = h.join("cordis.patch.yml");
             match fs::read_to_string(&path) {
@@ -398,7 +422,7 @@ fn main() -> ExitCode {
                 }
             }
         }
-        "--check" | _ => {
+        "--check" => {
             for (name, text) in &rendered {
                 let path = opencode_agents_dir().join(format!("{name}.md"));
                 match fs::read_to_string(&path) {
@@ -432,6 +456,10 @@ fn main() -> ExitCode {
                 return ExitCode::FAILURE;
             }
             println!("agents-sync: 同期済み（{} 体）", rendered.len());
+        }
+        unknown => {
+            eprintln!("agents-sync: 不明なオプションです: {unknown}");
+            return ExitCode::FAILURE;
         }
     }
 

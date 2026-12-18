@@ -19,10 +19,10 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
-    let home = match env::var_os("HOME") {
+    let home = match env::var_os("HOME").filter(|v| !v.is_empty()) {
         Some(v) => PathBuf::from(v),
         None => {
-            eprintln!("link-skills.rs: HOME is not set");
+            eprintln!("link-skills.rs: HOME is not set or empty");
             return ExitCode::FAILURE;
         }
     };

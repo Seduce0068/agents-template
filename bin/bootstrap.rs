@@ -826,10 +826,10 @@ fn main() {
             "agents-sync --check",
         );
         state.run_or_exit("rust-script", &[&agents_sync, "--apply"]);
-        let link_skills = state.cfg.agents_home.join("bin/link-skills.py");
+        let link_skills = state.cfg.agents_home.join("bin/link-skills.rs");
         if link_skills.is_file() {
             let ls = p(&link_skills);
-            state.run_or_exit("python3", &[&ls]);
+            state.run_or_exit("rust-script", &[&ls]);
         }
     }
 
@@ -884,7 +884,7 @@ fn main() {
             let check_s = p(&check);
             let code = state.run(&check_s, &["--quiet"]);
             if code != 0 {
-                state.fail("agents check.sh");
+                state.fail("agents check.rs");
             }
         }
     }

@@ -1,5 +1,5 @@
 # Betterleaks を pre-commit 主軸で実行する。
-# ローカルフックは SKIP=betterleaks / git commit --no-verify で回避できるため、
+# ローカルフックは SKIP=betterleaks-system / git commit --no-verify で回避できるため、
 # CI でも最終ゲートとしてスキャンを併設する（.github/workflows/secret-scan.yml）。
 # Gitleaks 開発陣の後継ツール。main は v2 開発中のため v1 タグにピン留めする。
 repos:

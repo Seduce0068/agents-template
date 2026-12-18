@@ -75,9 +75,15 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --dry-run) APPLY=0 ;;
     --apply) APPLY=1 ;;
-    --profile) PROFILE="${2:-}"; shift ;;
-    --dsh-version) DSH_VERSION="${2:-}"; shift ;;
-    --opencode-version) OPENCODE_VERSION="${2:-}"; shift ;;
+    --profile)
+      if [[ $# -lt 2 || -z "${2:-}" ]]; then echo "error: --profile requires a value" >&2; exit 2; fi
+      PROFILE="$2"; shift ;;
+    --dsh-version)
+      if [[ $# -lt 2 || -z "${2:-}" ]]; then echo "error: --dsh-version requires a value" >&2; exit 2; fi
+      DSH_VERSION="$2"; shift ;;
+    --opencode-version)
+      if [[ $# -lt 2 || -z "${2:-}" ]]; then echo "error: --opencode-version requires a value" >&2; exit 2; fi
+      OPENCODE_VERSION="$2"; shift ;;
     --skip-packages) SKIP_PACKAGES=1 ;;
     --skip-rust) SKIP_RUST=1 ;;
     --skip-node) SKIP_NODE=1 ;;
@@ -273,15 +279,20 @@ elif have opencode; then
 else
   if [[ "$APPLY" -eq 1 ]]; then
     TMP_INSTALL="$(mktemp)"
-    (
-      trap 'rm -f -- "$TMP_INSTALL"' EXIT
-      curl -fsSL https://opencode.ai/install -o "$TMP_INSTALL"
+    install_rc=0
+    if curl -fsSL https://opencode.ai/install -o "$TMP_INSTALL"; then
       if [[ -n "$OPENCODE_VERSION" ]]; then
-        bash "$TMP_INSTALL" --no-modify-path --version "$OPENCODE_VERSION"
+        bash "$TMP_INSTALL" --no-modify-path --version "$OPENCODE_VERSION" || install_rc=$?
       else
-        bash "$TMP_INSTALL" --no-modify-path
+        bash "$TMP_INSTALL" --no-modify-path || install_rc=$?
       fi
-    )
+    else
+      install_rc=$?
+    fi
+    rm -f -- "$TMP_INSTALL"
+    if [[ "$install_rc" -ne 0 ]]; then
+      exit "$install_rc"
+    fi
   else
     log "[dry-run] curl https://opencode.ai/install -> bash --no-modify-path"
   fi
@@ -312,8 +323,8 @@ elif ! have rust-script; then
   else
     fail "rust-script がないため mcp-sync / agents-sync を実行できません"
   fi
-  if [[ -f "$AGENTS_HOME/bin/link-skills.py" ]]; then
-    run python3 "$AGENTS_HOME/bin/link-skills.py"
+  if [[ -f "$AGENTS_HOME/bin/link-skills.rs" ]]; then
+    log "SKIP rust-script 未導入のため link-skills をスキップしました"
   fi
 else
   if [[ ! -f "$AGENTS_HOME/mcp.json" ]]; then
@@ -329,8 +340,8 @@ else
   fi
   run rust-script "$AGENTS_HOME/bin/agents-sync.rs" --check || fail "agents-sync --check"
   run rust-script "$AGENTS_HOME/bin/agents-sync.rs" --apply
-  if [[ -f "$AGENTS_HOME/bin/link-skills.py" ]]; then
-    run python3 "$AGENTS_HOME/bin/link-skills.py"
+  if [[ -f "$AGENTS_HOME/bin/link-skills.rs" ]]; then
+    run rust-script "$AGENTS_HOME/bin/link-skills.rs"
   fi
 fi
 
