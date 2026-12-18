@@ -20,10 +20,12 @@
 #![deny(warnings)]
 
 use std::env;
-use std::fs;
-use std::os::unix::fs::PermissionsExt;
+use std::fs::{self, OpenOptions};
+use std::io::Write;
+use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 fn fail(msg: &str) -> ! {
     eprintln!("{}", msg);
@@ -849,7 +851,7 @@ fn write_opencode(paths: &Paths, servers: &[(String, Spec)]) -> String {
             e
         ));
     }
-    fs::copy(&paths.opencode, "/tmp/opencode-opencode.jsonc.bak").unwrap_or_else(|e| {
+    backup_private_file(&paths.opencode).unwrap_or_else(|e| {
         fail(&format!(
             "render-mcp.rs: backup {}: {}",
             paths.opencode.display(),
@@ -999,4 +1001,87 @@ fn main() -> ExitCode {
     println!();
     println!("{}", dsh_snippet(&servers));
     ExitCode::SUCCESS
+}
+
+/// Create a unique, owner-only (0600) backup alongside `src` instead of a
+/// predictable world-accessible `/tmp` path (avoids symlink/clobber and
+/// permission-leak risks).
+fn backup_private_file(src: &Path) -> Result<PathBuf, std::io::Error> {
+    let bytes = fs::read(src)?;
+    let parent = src
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let file_name = src
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "config".to_string());
+    let pid = std::process::id();
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+
+    for attempt in 0u32..16 {
+        let candidate = if attempt == 0 {
+            parent.join(format!("{}.bak.{}.{}", file_name, pid, nanos))
+        } else {
+            parent.join(format!("{}.bak.{}.{}.{}", file_name, pid, nanos, attempt))
+        };
+        match OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(&candidate)
+        {
+            Ok(mut file) => {
+                file.write_all(&bytes)?;
+                file.sync_all()?;
+                // Ensure 0600 even if umask was unusual.
+                fs::set_permissions(&candidate, fs::Permissions::from_mode(0o600))?;
+                return Ok(candidate);
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e),
+        }
+    }
+    Err(std::io::Error::new(
+        std::io::ErrorKind::AlreadyExists,
+        "could not allocate unique backup filename",
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn backup_private_file_uses_parent_dir_mode_0600_and_unique_names() {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir = env::temp_dir().join(format!(
+            "render_mcp_backup_test_{}_{}",
+            std::process::id(),
+            nanos
+        ));
+        fs::create_dir_all(&dir).unwrap();
+        let cfg = dir.join("opencode.jsonc");
+        let original = "{\n  \"mcp\": { \"servers\": {} }\n}\n";
+        fs::write(&cfg, original).unwrap();
+
+        let bak1 = backup_private_file(&cfg).unwrap();
+        let bak2 = backup_private_file(&cfg).unwrap();
+
+        assert_eq!(bak1.parent(), Some(dir.as_path()));
+        assert_eq!(bak2.parent(), Some(dir.as_path()));
+        assert_ne!(bak1, bak2);
+        assert_eq!(fs::read_to_string(&bak1).unwrap(), original);
+        assert_eq!(fs::read_to_string(&bak2).unwrap(), original);
+        assert_eq!(fs::metadata(&bak1).unwrap().permissions().mode() & 0o777, 0o600);
+        assert_eq!(fs::metadata(&bak2).unwrap().permissions().mode() & 0o777, 0o600);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
 }
