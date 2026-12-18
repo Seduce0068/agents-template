@@ -69,6 +69,43 @@ pstack の `/maintain-formal-verification-skill` の設計を参考にしてい�
    - 修正後に性質が通ることを確認する。
    - その後にハーネス・モデルを現在のコードへ合わせる。
 
+## 早期終了・未達放置（Premature Termination）ルーブリック
+
+テストやビルドが緑に見えても、エージェントが認識済みの要件漏れを放置して終了する失敗がある。
+自律タスクの完了判定およびクロスハーネス PR レビューでは、以下の **4 条件がすべて揃っていないか** を
+確認する（出典: NVIDIA/AutoFA `src/autofa/detectors/rubrics/premature_termination_v0.md`、
+commit `6d3cf5c5`、Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES、
+[CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/)、
+<https://github.com/NVIDIA/AutoFA>、日本語訳・要約の改変あり）。
+
+1. **`required`**: 未達・破損した挙動が、タスク要件で明示または明確に含意されている。
+2. **`known`**: エージェント自身がその具体的な未達・失敗・矛盾をログや出力から認識している。
+3. **`accepted`**: 解決せずに終了する、スコープを縮小する、成功基準やテストを弱める判断をしている。
+4. **`retained`**: 最終パッチや最終状態に、その未達・破損が残存している。
+
+### 代表的な検出サブタイプ
+
+| サブタイプ | 具体的な兆候 |
+| --- | --- |
+| `deliberate-scope-reduction` | 全要件を認識した上で、スタブ・プレースホルダ・「ひとまず」実装で打ち切る。 |
+| `unverified-proxy-substitution` | 全件確認が必要なタスクで一部サンプル確認だけを「十分」として終了する。 |
+| `test-weakened-to-hide-gap` | 失敗したアサーションを削除・`skip`・緩和して未達を隠蔽する。 |
+| `known-gap-verification-abandoned` | 認識済みの未達を突くテストやチェックの実行を意図的に省略・中断して終了する。 |
+
+### 2 パス根拠検証（Adherence チェック）
+
+レビューや障害診断で「失敗原因」や「修正済み」を主張するときは、初期判断をそのまま確定させず、
+**第 2 パスで根拠の一致（Adherence）を照合**する（着想元: NVIDIA/AutoFA
+`src/autofa/taxonomy/agentic_review.py`・`docs/taxonomy-classification.md` および
+[公式解説記事](https://huggingface.co/blog/nvidia/autofa)、commit `6d3cf5c5`、
+Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES、
+[Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0) /
+[CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/)、
+<https://github.com/NVIDIA/AutoFA>、日本語要約・運用手順化）。
+
+- 主張する原因・修正内容に対応する**具体的なファイル行・差分・コマンド出力**を引用する。
+- 引用した根拠が主張を直接裏付けていない場合は、判断を修正または撤回する（推測で補完しない）。
+
 ## アンチパターン
 
 - `--update-snapshots` を差分確認なしに実行する。
@@ -77,6 +114,7 @@ pstack の `/maintain-formal-verification-skill` の設計を参考にしてい�
 - 不変条件に例外を足して、特定の入力だけ通す。
 - 「テストが古い」と決めつけ、コードの誤りを検証する。
 - 検証を通すためにプロダクトコードを勝手に変更する。
+- 認識済みの要件漏れを「スコープ外」「別件」と自己判断して放置したまま完了報告する。
 
 ## チェックリスト
 
@@ -87,6 +125,8 @@ pstack の `/maintain-formal-verification-skill` の設計を参考にしてい�
 - [ ] 失敗を示すテストを、修正前のコードへコミットしていない。
 - [ ] コード修正後に、性質が通ることを確認した。
 - [ ] ハーネス更新と性質変更を、別のコミットに分けた。
+- [ ] 早期終了 4 条件（`required` / `known` / `accepted` / `retained`）に該当する未達放置がない。
+- [ ] 原因診断・完了主張と引用根拠（差分・ログ）の一致を第 2 パスで確認した。
 
 ## この環境への適用
 

@@ -3,8 +3,8 @@
 # 仕様の要点:
 #   - stdin の "<local ref> <local sha> <remote ref> <remote sha>" を読む。
 #   - local sha が全ゼロ（削除 push）はスキップ。
-#   - remote sha が全ゼロ（新規ブランチ／タグ）は、push 先リモートにまだ無い
-#     コミットのみ（`<local sha> --not --remotes=<remote>`）を対象とする。
+#   - remote sha が全ゼロ（新規ブランチ・新規タグ）は push 先リモートの追跡ブランチが存在すれば
+#     `<local sha> --not --remotes=<remote>` を対象（無い場合のみ `-n 50 <local sha>` へフォールバック）、
 #     それ以外は `<remote sha>..<local sha>` を対象とする。
 #   - author/committer の email が *@users.noreply.github.com と *@localhost 以外ならブロック（表示はマスク）。
 #   - betterleaks があれば対象範囲を秘密情報スキャンし、検出時はブロック。無ければ email 検査のみ。
@@ -72,11 +72,15 @@ if [[ -n $repo_dir ]]; then
   }
 fi
 
+remote_name=${1-}
+has_remote_refs=0
+if [[ -n $remote_name ]] && [[ -n $(git for-each-ref --format='%(refname)' "refs/remotes/$remote_name" 2>/dev/null) ]]; then
+  has_remote_refs=1
+fi
+
 betterleaks_bin=$(find_betterleaks)
 blocked=0
 checked_refs=0
-# pre-push の第 1 引数は push 先リモート名（ローカル名）。tracking ref の除外に使う。
-remote_name=${1:-origin}
 
 while read -r local_ref local_sha remote_ref remote_sha _extra; do
   [[ -n ${local_ref:-} ]] || continue
@@ -87,12 +91,21 @@ while read -r local_ref local_sha remote_ref remote_sha _extra; do
   fi
 
   if [[ $remote_sha =~ $ZERO_SHA_RE ]]; then
-    if ! commits=$(git rev-list "$local_sha" --not --remotes="$remote_name" 2>/dev/null); then
-      log "ブロック: ${remote_ref:-?} の対象コミットを列挙できません (local=${local_sha})"
-      blocked=1
-      continue
+    if (( has_remote_refs )); then
+      if ! commits=$(git rev-list "$local_sha" --not --remotes="$remote_name" 2>/dev/null); then
+        log "ブロック: ${remote_ref:-?} の対象コミットを列挙できません (local=${local_sha}, remote=${remote_name})"
+        blocked=1
+        continue
+      fi
+      range="$local_sha --not --remotes=$remote_name"
+    else
+      if ! commits=$(git rev-list -n 50 "$local_sha" 2>/dev/null); then
+        log "ブロック: ${remote_ref:-?} の対象コミットを列挙できません (local=${local_sha})"
+        blocked=1
+        continue
+      fi
+      range="-n 50 $local_sha"
     fi
-    range="$local_sha --not --remotes=$remote_name"
   else
     if ! commits=$(git rev-list "$remote_sha..$local_sha" 2>/dev/null); then
       log "ブロック: ${remote_ref:-?} の対象コミットを列挙できません (${remote_sha}..${local_sha})"
