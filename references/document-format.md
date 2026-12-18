@@ -19,6 +19,8 @@ tags:
   `2026-09-19T09:00:00+09:00`）または full-date（`2026-09-19` = その日の UTC 00:00）を使う。オフセットなしの date-time は使わない。
 - `generated.at` と `verified[].at` を比較し、`verified.at >= generated.at` の現在の検証イベントのみが信頼レベルに効く（v0.3 §5.3）。`status` は
   `draft` / `stable` / `deprecated` の3値で、未知の値は `stable` として扱わない。
+  なお `references/model-registry/` の `status` はモデル状態（active / candidate / deprecated / archived）を表す別名前空間であり、
+  OKF の `status` とは区別する。
 - 「現在の日付」をメタデータに書く場合も自己認識で断定せず、`date` で確認する。
 
 ## 見出しとレイアウト

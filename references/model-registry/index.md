@@ -16,6 +16,9 @@ DSH のサブエージェント設定に登録され、実際に選択できる�
 | [iceman-contributor-free](models/iceman-contributor-free.md) | active | 2026-12-06 | 未確認（無料。使用実績は疎通 1 回のみ） |
 | [muse-ember-1.1-free](models/muse-ember-1.1-free.md) | active | 2026-12-10 | 未確認（上流公式価格 0 USD。期間限定。DSH probe 成功） |
 | [subq-savant-1.4-free](models/subq-savant-1.4-free.md) | active | 2026-12-06 | 疎通確認済み（`opencode-go-responses` 経由、`/responses` 必須・cost_usd 未計測） |
+| [console-google/gemini-2.5-flash-lite](models/console-google-gemini-2.5-flash-lite.md) | active | 2026-11-30 | 未確認（GUI 許可済み・無料枠の候補、実測なし） |
+| [console-nvidia/nemotron-3-nano-omni-30b-a3b-reasoning](models/console-nvidia-nemotron-3-nano.md) | active | 2026-11-30 | 未確認（GUI 許可済み・NIM 無料条件は未検証） |
+| [console-nvidia/nemotron-3.5-lightning-30b-a3b](models/console-nvidia-nemotron-3.5-lightning.md) | active | 2026-11-30 | 未確認（GUI 許可済み・NIM 無料条件は未検証） |
 
 **エージェント既定モデル（`agent-default-model`）は
 `opencode-go-responses/muse-ember-1.1-free`（`profiles/web/cordis.patch.yml` 実設定と整合。
@@ -31,8 +34,6 @@ DSH のサブエージェント設定に登録され、実際に選択できる�
 
 | モデル | 廃止日 | 後継 | 根拠 |
 | --- | --- | --- | --- |
-| [hy4-flash-free](models/hy4-flash-free.md) | 2026-12-01 | [hy4-flash](models/hy4-flash.md)（`-free` 無し） | 400 `server_error`（Go 非収録）と Go `/models` |
-| [hungerg-free](models/hungerg-free.md) | 2026-12-01 | [step-5](models/step-5.md)（有料） | ターン失敗 410 とプロバイダ応答 |
 | [beam-free](models/beam-free.md) | 2026-12-06 | [beam-contributor](models/beam-contributor.md) | 子ターン 410 `ModelDeprecated`（"Use beam-contributor instead"） |
 
 ## candidate（未登録）
@@ -42,14 +43,11 @@ DSH のサブエージェント設定に登録され、実際に選択できる�
 
 | モデル | 状態 | verified.at | コスト（24h 実測） |
 | --- | --- | --- | --- |
-| [beam-contributor](models/beam-contributor.md) | candidate | 2026-12-16 | 疎通済み、費用未計測 |
-| [console-google/gemini-2.5-flash-lite](models/console-google-gemini-2.5-flash-lite.md) | candidate | 2026-11-30 | 未確認（GUI 許可済み・無料枠の候補、実測なし） |
-| [console-nvidia/nemotron-3-nano-omni-30b-a3b-reasoning](models/console-nvidia-nemotron-3-nano.md) | candidate | 2026-11-30 | 未確認（GUI 許可済み・NIM 無料条件は未検証） |
-| [console-nvidia/nemotron-3.5-lightning-30b-a3b](models/console-nvidia-nemotron-3.5-lightning.md) | candidate | 2026-11-30 | 未確認（GUI 許可済み・NIM 無料条件は未検証） |
+| [beam-contributor](models/beam-contributor.md) | candidate | 2026-12-06 | 未確認（登録のみ。疎通未実施） |
 | [opencode-go/step-5](models/step-5.md) | candidate | 2026-12-01 | 1 / 2.7 USD per 1M（公式カタログ値、実測なし） |
 | [opencode-go/hy4-flash](models/hy4-flash.md) | candidate | 2026-12-07 | 0.07 / 0.281 USD per 1M（公式・ピーク倍率なし・DSH headless 疎通済み 14.33s） |
 
-`list_subagent_models` の provider は `console-google` / `console-nvidia` で、
+`list_subagent_models` で candidate 表のモデルを追加する場合の provider は `console-google` / `console-nvidia` で、
 DSH の GUI（プラグイン → サブエージェント → エージェントが選択可能なモデル）から
 追加すると即時に全セッションへ反映される。`cordis.patch.yml` を直接書いても
 実行中プロセスには反映されないため、GUI 編集を主手段とすること。
@@ -59,5 +57,5 @@ DSH の GUI（プラグイン → サブエージェント → エージェン�
 
 ## archived（非参照）
 
-アーカイブ済みモデルは公開テンプレートには含めません。
+[アーカイブ一覧](archive/index.md) を参照。
 アーカイブ済みのモデルは選択してはならない。

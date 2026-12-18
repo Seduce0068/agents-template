@@ -4,7 +4,7 @@ description: 出力トークン 0 の Gemini Decisions API で二値・選択・
 ---
 # gemini-decision（低トークン判断）
 
-`~/.local/bin/gemini-decision`（ソース: `~/.config/opencode/scripts/gemini-decision.rs`、既定モデル `gemini-decision-1`）を使う。
+`~/.local/bin/gemini-decision`（ソース: `~/.config/opencode/scripts/gemini-decision.rs`、既定モデル `gemini-decision-2`）を使う。
 閉じた質問（yes/no・選択・採点）を送り、較正済みの確率だけを受け取る（出力トークン 0）。
 
 ## いつ使うか

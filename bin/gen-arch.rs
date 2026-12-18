@@ -291,10 +291,11 @@ fn build_architecture_json(m: &RepoMetrics) -> String {
     {{ "id": "agent_hub", "zone": "hub", "x": 447, "y": 328, "w": 185, "h": 72, "title": "agent-hub (Tier 1)", "sub": "Private State & hub-collect", "tier": "tier1", "status": "active", "role": "Private daily snapshot of state, context, and memory freshness" }},
     {{ "id": "memory_mcp", "zone": "hub", "x": 649, "y": 328, "w": 185, "h": 72, "title": "Memory MCP", "sub": "Shared Knowledge Graph", "tier": "tier1", "status": "active", "role": "Cross-harness persistent entity/relation knowledge graph" }},
     {{ "id": "pocket_id", "zone": "hub", "x": 851, "y": 328, "w": 185, "h": 72, "title": "Pocket ID", "sub": "Passkey OIDC Provider", "tier": "tier1", "status": "active", "role": "Passkey-based OIDC identity provider behind Caddy + oauth2-proxy; OAuth client credentials for Pocket ID management API" }},
-    {{ "id": "repo_agents", "zone": "ssot", "x": 38, "y": 468, "w": 230, "h": 72, "title": "<owner>/agents-template", "sub": "SSOT · {skill_count} skills · {agents_chars} UTF-8 chars", "tier": "tier0", "status": "active", "role": "Core AGENTS.md, shared skills, drift/route/arch generators" }},
-    {{ "id": "repo_dsh", "zone": "ssot", "x": 292, "y": 468, "w": 230, "h": 72, "title": "Seduce0068/dsh-config", "sub": "DSH Profiles & Spill Wrapper", "tier": "tier0", "status": "active", "role": "Thin overlay for DSH profiles (web/headless/agentrouter) and spill.rs" }},
-    {{ "id": "repo_pg", "zone": "ssot", "x": 546, "y": 468, "w": 225, "h": 72, "title": "Seduce0068/policy-guard", "sub": "Lean 4 Verified Rules + Rust Hook", "tier": "tier0", "status": "active", "role": "Formally verified PreToolUse policy compiled to Rust binary" }},
-    {{ "id": "remote_mcp", "zone": "ssot", "x": 796, "y": 468, "w": 224, "h": 72, "title": "Remote MCP Servers", "sub": "Keyless HTTP (Context7/DeepWiki/Exa/Tavily)", "tier": "tier0", "status": "active", "role": "Remote MCP servers over keyless HTTP transports (Context7, DeepWiki, Exa, Tavily)" }},
+    {{ "id": "repo_agents", "zone": "ssot", "x": 38, "y": 468, "w": 184, "h": 72, "title": "<owner>/agents-template", "sub": "SSOT · {skill_count} skills · {agents_chars} UTF-8 chars", "tier": "tier0", "status": "active", "role": "Core AGENTS.md, shared skills, drift/route/arch generators" }},
+    {{ "id": "repo_dsh", "zone": "ssot", "x": 238, "y": 468, "w": 184, "h": 72, "title": "Seduce0068/dsh-config", "sub": "DSH Profiles & Spill Wrapper", "tier": "tier0", "status": "active", "role": "Thin overlay for DSH profiles (web/headless/agentrouter) and spill.rs" }},
+    {{ "id": "repo_pg", "zone": "ssot", "x": 438, "y": 468, "w": 184, "h": 72, "title": "Seduce0068/policy-guard", "sub": "Lean 4 Verified Rules + Rust Hook", "tier": "tier0", "status": "active", "role": "Formally verified PreToolUse policy compiled to Rust binary" }},
+    {{ "id": "repo_home", "zone": "ssot", "x": 638, "y": 468, "w": 184, "h": 72, "title": "home-config / auto-update", "sub": "systemd / auto-update / agent-pull", "tier": "tier1", "status": "active", "role": "Private home-config SSOT (bin/sync.rs) and public Seduce0068/linux-auto-update-template for daily OS/runtime updates and ff-only git pull" }},
+    {{ "id": "remote_mcp", "zone": "ssot", "x": 838, "y": 468, "w": 182, "h": 72, "title": "Remote MCP Servers", "sub": "Keyless HTTP (Context7/DeepWiki/Exa/Tavily)", "tier": "tier0", "status": "active", "role": "Remote MCP servers over keyless HTTP transports (Context7, DeepWiki, Exa, Tavily)" }},
     {{ "id": "policy_hook", "zone": "guardrails", "x": 38, "y": 608, "w": 300, "h": 72, "title": "agy-policy-hook", "sub": "PreToolUse Fail-Closed Gate", "tier": "guard", "status": "active", "role": "Blocks unapproved history rewrites and destructive git actions" }},
     {{ "id": "spill_plugin", "zone": "guardrails", "x": 366, "y": 608, "w": 310, "h": 72, "title": "dsh-spill-result + spill.rs", "sub": "Post-Execute Output Spill (120L / 8KB)", "tier": "guard", "status": "active", "role": "Spills oversized text tool outputs to disk, fail-open on error" }},
     {{ "id": "systemd_rt", "zone": "guardrails", "x": 704, "y": 608, "w": 316, "h": 72, "title": "Local systemd --user & Device Bridge", "sub": "Timers, Tunnels & LAN Device Status", "tier": "tier2", "status": "active", "role": "Hosts pc-bridge-mcp, hub-collect, and local health timers" }}
@@ -318,6 +319,7 @@ fn build_architecture_json(m: &RepoMetrics) -> String {
     {{ "from": "repo_agents", "to": "opencode", "label": "shared skills" }},
     {{ "from": "repo_dsh", "to": "dsh", "label": "cordis.patch.yml" }},
     {{ "from": "repo_dsh", "to": "spill_plugin", "label": "tools/spill.rs" }},
+    {{ "from": "repo_home", "to": "systemd_rt", "label": "sync.rs / auto-update" }},
     {{ "from": "repo_pg", "to": "policy_hook", "label": "Lean->Rust build" }},
     {{ "from": "systemd_rt", "to": "agent_hub", "label": "hub-collect daily" }},
     {{ "from": "t3code", "to": "opencode", "label": "ACP control" }}
@@ -401,6 +403,7 @@ ssot: "4. SSOT & Config Repos" {{
   remote_mcp: "Remote MCP Servers\nKeyless HTTP (Context7/DeepWiki/Exa/Tavily)" {{ style.border-radius: 10 }}
   repo_agents: "<owner>/agents-template\n{skill_count} skills / {agents_chars} UTF-8 chars" {{ style.border-radius: 10 }}
   repo_dsh: "Seduce0068/dsh-config\nProfiles & Spill Wrapper" {{ style.border-radius: 10 }}
+  repo_home: "home-config / linux-auto-update-template\nsystemd / auto-update / agent-pull" {{ style.border-radius: 10 }}
   repo_pg: "Seduce0068/policy-guard\nLean 4 + Rust Hook" {{ style.border-radius: 10 }}
 }}
 
@@ -430,6 +433,7 @@ ssot.repo_agents -> execution.dsh: "AGENTS + {skill_count} skills"
 ssot.repo_agents -> execution.opencode: "shared skills"
 ssot.repo_dsh -> execution.dsh: "cordis.patch.yml"
 ssot.repo_dsh -> guardrails.spill_plugin: "tools/spill.rs"
+ssot.repo_home -> guardrails.systemd_rt: "sync.rs / auto-update"
 ssot.repo_pg -> guardrails.policy_hook: "Lean->Rust build"
 "#
     )

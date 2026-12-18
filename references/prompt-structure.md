@@ -10,7 +10,7 @@ tags:
 generated:
   by: "gemini"
   at: "2026-12-12T15:23:00+09:00"
-updated: "2026-12-15T12:55:00+09:00"
+updated: "2026-12-16T17:43:00+09:00"
 status: "approved"
 ---
 
@@ -58,6 +58,16 @@ XML タグまたはコードフェンスで分離するハイブリッド構成�
 - 未解決事項（Open Questions） / 禁止制約・権限境界（Scope Contract） / 次の 1 手（Next Action）
 - 実行条件の明記: 対象端末（`PC` / `スマホ` / `サーバ`）、セッション（`新セッション起動` / `既存セッション継続`）、
   DSH の `/swarm-unlimited` 要否（並列が有効かつ計測・レート制限を壊さない場合のみ `付ける`）。
+- **モード・権限境界・合意済み事項の継承**:
+  引き継ぎ先が「調査・議論・実行」のどのモードかを明記し、既存の承認範囲を勝手に広げない。
+  特に実行ハンドオフでは、合意済みの決定や完了済み作業を「再提案」へ巻き戻さない（新たな根拠が出た場合のみ再検討する）。
+- **ポータブルなアンカー（ローカルパス排除）**:
+  絶対パス・ホームディレクトリパス・チェックアウト先パスは明示指示がない限り書かない
+  （VM パスとローカル PC パスの混同を防ぐ）。代わりに `owner/repo`、Issue / PR URL、ブランチ名、
+  シンボル名、コマンド名、設定キー、エラー文言を使う。
+- **ライブ状態の再検証と外部操作のデフォルト禁止**:
+  引き継ぎ先に最新の GitHub / CI / リポジトリ状態を再確認させ、古い前提や隠れたリスクがあれば停止して報告させる。
+  明示指示がない限り `push`・`merge`・Issue / PR クローズ・ラベル変更・公開コメント投稿は禁止する。
 - **冪等化と重複実行防止（マルチハーネス必須）**:
   - Frontmatter に `task_id`（例: `agents-issue-42`）、`idempotency_key`、`target_repo` を明記する。
   - 実行手順の冒頭に `## 実行前チェック` を置き、対象 PR のマージ済み・他ハーネスによるオープン中（Draft PR 含む）・
@@ -72,3 +82,4 @@ XML タグまたはコードフェンスで分離するハイブリッド構成�
 - [Cryptul: 3 社ガイド比較](https://cryptul.co.jp/insights/articles/067-prompt-best-practices)
 - [Musketeers Tech: Agent Prompt Best Practices](https://musketeerstech.com/blogs/prompt-engineering-best-practices/)
 - [KOIYAL: SKILL.md 共通仕様](https://koiyal.com/blog/skill-md-common-format-across-ai-tools)
+- [openclaw/agent-skills: handoff](https://github.com/openclaw/agent-skills/blob/main/skills/handoff/SKILL.md)

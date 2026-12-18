@@ -46,10 +46,18 @@ fn collect(root: &Path, zstd: &mut Vec<PathBuf>, plain: &mut Vec<PathBuf>) {
         return;
     };
     for entry in entries.flatten() {
+        let Ok(file_type) = entry.file_type() else {
+            continue;
+        };
+        if file_type.is_symlink() {
+            continue;
+        }
         let path = entry.path();
-        if path.is_dir() {
+        if file_type.is_dir() {
             collect(&path, zstd, plain);
-        } else if let Some(name) = path.file_name().and_then(|n| n.to_str()) {
+        } else if file_type.is_file()
+            && let Some(name) = path.file_name().and_then(|n| n.to_str())
+        {
             if name.starts_with("session.v") && name.ends_with(".jsonl.zstd") {
                 zstd.push(path);
             } else if name.starts_with("session.v") && name.ends_with(".jsonl") {
@@ -105,6 +113,7 @@ fn scan_zstd(files: &[PathBuf], usage: &mut BTreeMap<String, Usage>) {
     }
     let Ok(mut child) = Command::new("zstd")
         .arg("-dc")
+        .arg("--")
         .args(files)
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -121,15 +130,18 @@ fn scan_zstd(files: &[PathBuf], usage: &mut BTreeMap<String, Usage>) {
 
 fn main() -> ExitCode {
     let home = home();
-    let sessions = env::var("DSH_SESSIONS_DIR")
+    let sessions = env::var_os("DSH_SESSIONS_DIR")
+        .filter(|v| !v.is_empty())
         .map(PathBuf::from)
-        .unwrap_or_else(|_| home.join(".dsh/sessions"));
-    let archive = env::var("DSH_ARCHIVE_DIR")
+        .unwrap_or_else(|| home.join(".dsh/sessions"));
+    let archive = env::var_os("DSH_ARCHIVE_DIR")
+        .filter(|v| !v.is_empty())
         .map(PathBuf::from)
-        .unwrap_or_else(|_| home.join(".dsh/archive"));
-    let out = env::var("SKILLS_USAGE_OUT")
+        .unwrap_or_else(|| home.join(".dsh/archive"));
+    let out = env::var_os("SKILLS_USAGE_OUT")
+        .filter(|v| !v.is_empty())
         .map(PathBuf::from)
-        .unwrap_or_else(|_| home.join(".local/state/skills-usage.json"));
+        .unwrap_or_else(|| home.join(".local/state/skills-usage.json"));
 
     let mut zstd = Vec::new();
     let mut plain = Vec::new();
@@ -167,7 +179,9 @@ fn main() -> ExitCode {
         },
         "skills": ledger,
     });
-    if let Some(parent) = out.parent() {
+    if let Some(parent) = out.parent()
+        && !parent.as_os_str().is_empty()
+    {
         let _ = fs::create_dir_all(parent);
     }
     match serde_json::to_string_pretty(&document) {

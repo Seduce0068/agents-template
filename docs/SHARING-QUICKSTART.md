@@ -5,8 +5,8 @@
 
 本ガイドでは、他人が自分の環境へ段階的に導入できるよう **3 つのトラック（Track A / B / C）** と、
 **Gemini エコシステム（Gemini アプリ・Task・Task VM・NotebookLM）導入ガイド**を整理しています。
-既存の設定を壊さずに試せるよう、スクリプトはすべて `--dry-run` 既定です。
-同一内容のリンクはスキップしますが、**異なる既存設定がある場合は退避（バックアップ）したうえでテンプレートへのリンクに切り替えます**（戻したい場合は生成されたバックアップを元のパスへ復元してください）。
+既存の設定を壊さずに試せるよう、スクリプトはすべて `--dry-run` 既定で、
+**すでに導入・設定済みの箇所は自動でスキップ**します。
 
 ## トラック早見表
 
@@ -62,7 +62,7 @@ bash ~/.agents/examples/starter/bootstrap-minimal.sh --apply --target claude,gem
   （Node.js なしの Windows では OpenCode Desktop インストーラを案内）。なお外部インストーラは版固定していないため、
   厳格な版固定が必要な環境は Track C の `bin/bootstrap.rs` を利用してください。
 - **ゼロ保持の無料モデル許可リスト（2026-12-03 時点の OpenCode Console 確認）**:
-  - 推奨（Zero retention / 学習利用なし）: `opencode/deepseek-v4.1-flash-free`、`opencode/hy4-flash-free`、
+  - 推奨（Zero retention / 学習利用なし）: `opencode/deepseek-v4.1-flash-free`、
     `opencode/mimo-v2.6-flash-free`
   - 回避（モデル改善への利用・保持あり）: `big-pickle`、`iceman-free`、`seaglass-alpha-free`、`flint-40b-free`
 - **TUI 起動とモデル選択**: 現行 OpenCode v2（v2.5.1 実測）では root TUI に `--model` フラグが無いため、

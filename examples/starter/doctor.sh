@@ -440,7 +440,7 @@ check_optional_tools() {
     "betterleaks" \
     "warn" \
     "未導入（Track B 推奨・pre-push 秘密スキャン用）" \
-    "cargo install betterleaks"
+    "go install github.com/betterleaks/betterleaks@v1.10.1"
   check_optional_tool \
     "rust-script" \
     "info" \

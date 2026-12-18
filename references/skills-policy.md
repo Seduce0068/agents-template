@@ -76,7 +76,7 @@ tags:
 | `userscript-validator` | Userscriptの構文・メタデータ検証 | スクリプト検証時 |
 | `policy-law` | 法令・規制・ポリシーの調査と遵守評価 | 調査・起草時 |
 | `gemini-doc` | 日本語長文ドキュメントの作成・構成・推敲 | 長文文書の生成時 |
-| `yomiyasu` | AI生成日本語の推敲 | 日本語の文章を書いたり直したりするとき（常時） |
+| `yomiyasu` | AI生成日本語の推敲 | 日本語の文章を書いたり直したりするとき（明示依頼時） |
 
 全一覧は `~/.agents/skills/` 配下を参照する。
 
@@ -90,7 +90,7 @@ tags:
 - **使わない指定**:
   - `-a opencode` は `~/.config/opencode/skills/`（廃止パス）へ入るため使わない。
   - `-a antigravity` は `~/.gemini/config/skills/` へ**コピー**するため使わない（symlink と二重化する）。
-- 配布: 導入後に `~/.agents/bin/link-skills.py` を実行し、Antigravity へ symlink を張る。
+- 配布: 導入後に `rust-script ~/.agents/bin/link-skills.rs` を実行し、Antigravity へ symlink を張る。
 - 更新・確認: `npx skills check` / `npx skills update` / `npx skills list`
 - 版管理: `~/.agents/.skill-lock.json` をコミット対象にする。
 - 供給網: 第三者の `SKILL.md` は**中身を読んでから**導入する。一括導入はしない。
