@@ -118,6 +118,7 @@ run() {
 }
 
 have() { command -v "$1" >/dev/null 2>&1; }
+first_line() { local out line=""; out="$("$@" 2>/dev/null || true)"; IFS= read -r line <<< "$out" || true; printf '%s\n' "$line"; }
 
 detect_os() {
   case "$(uname -s)" in
@@ -200,14 +201,14 @@ if [[ "$SKIP_RUST" -eq 1 || "$PROFILE" != "full" ]]; then
   log "skip（full プロファイルで導入）"
 else
   if have rust-script; then
-    log "rust-script: $(rust-script --version 2>/dev/null | head -1)"
+    log "rust-script: $(first_line rust-script --version)"
   else
     if have rustup; then
       run rustup toolchain install stable --profile minimal
     else
       log "rustup を導入します"
       if [[ "$APPLY" -eq 1 ]]; then
-        curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+        curl --proto '=https' --tlsv1.2 --connect-timeout 15 --max-time 120 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
         export PATH="$HOME/.cargo/bin:$PATH"
       else
         log "[dry-run] rustup installer"
@@ -275,12 +276,12 @@ phase "5. opencode"
 if [[ "$SKIP_OPENCODE" -eq 1 ]]; then
   log "skip"
 elif have opencode; then
-  log "opencode: $(opencode --version 2>/dev/null | head -1)"
+  log "opencode: $(first_line opencode --version)"
 else
   if [[ "$APPLY" -eq 1 ]]; then
     TMP_INSTALL="$(mktemp)"
     install_rc=0
-    if curl -fsSL https://opencode.ai/install -o "$TMP_INSTALL"; then
+    if curl --proto '=https' --tlsv1.2 --connect-timeout 15 --max-time 120 -fsSL https://opencode.ai/install -o "$TMP_INSTALL"; then
       if [[ -n "$OPENCODE_VERSION" ]]; then
         bash "$TMP_INSTALL" --no-modify-path --version "$OPENCODE_VERSION" || install_rc=$?
       else
@@ -376,10 +377,10 @@ else
     if have "$cmd"; then log "OK   $cmd"; else fail "$cmd がない"; fi
   done
   for cmd in dsh opencode; do
-    if have "$cmd"; then log "OK   $cmd: $("$cmd" --version 2>/dev/null | head -1)"; else fail "$cmd がない"; fi
+    if have "$cmd"; then log "OK   $cmd: $(first_line "$cmd" --version)"; else fail "$cmd がない"; fi
   done
   if have rust-script; then
-    log "OK   rust-script: $(rust-script --version 2>/dev/null | head -1)"
+    log "OK   rust-script: $(first_line rust-script --version)"
   elif [[ "$PROFILE" == "minimal" || "$SKIP_RUST" -eq 1 ]]; then
     log "SKIP rust-script 未導入（--profile minimal / --skip-rust のため対象外）"
   else

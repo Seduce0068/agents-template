@@ -186,7 +186,7 @@ ensure_opencode() {
         return 0
       fi
       printf 'INSTALL  curl -fsSL https://opencode.ai/v2/install -> tempfile -> bash\n'
-      if ! curl -fsSL https://opencode.ai/v2/install -o "$tmp_installer" || ! bash "$tmp_installer"; then
+      if ! curl --proto '=https' --tlsv1.2 --connect-timeout 15 --max-time 120 -fsSL https://opencode.ai/v2/install -o "$tmp_installer" || ! bash "$tmp_installer"; then
         rm -f -- "$tmp_installer" || true
         printf 'WARN     OpenCode 2 のインストールに失敗しました（リンク処理は継続します）。\n' >&2
         printf '         ネットワーク確認後に手動で導入するか、`npm install -g @opencode/cli` を試してください。\n' >&2

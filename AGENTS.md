@@ -183,7 +183,7 @@
 - 低頻度 MCP は `mcpfs` マウント、タスク冒頭で `memory` MCP と PC Hub（`hub.get_state` / `hub.memory_search`）を参照する
   （秘密・Tier 2 不可）。`memory` MCP 更新時は `memory-mcp-meta` の `last_updated`（RFC 3339）も同時更新する
   （詳細: `references/agent-memory.md`）。ツール台帳は `~/.dsh/tool-catalog.md`。
-- **知見・失敗記録の 2 系統正本**: 汎用知見・設計判断は `Policy_discussion_casualconversation`（`notes/`・`adr/`、
+- **知見・失敗記録の 2 系統正本**: 汎用知見・設計判断は `<private-notes-repo>`（`notes/`・`adr/`、
   実ドメイン/IP/秘密なし）、実機運用ランブックは Private の `agent-hub/memory/`（`hub.memory_search` 直結）へ
   保存し、再現性のある失敗知見も `事象 → 根本原因 → 回避策・判断` に圧縮して蓄積する
   （詳細: `references/knowledge-management.md`）。NotebookLM はクラウド扱いで `~/references` と区別。
