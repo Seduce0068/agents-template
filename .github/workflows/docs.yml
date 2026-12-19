@@ -50,3 +50,8 @@ jobs:
         run: >-
           rustc --edition 2024 bin/gen-arch.rs -o "${RUNNER_TEMP}/gen-arch" &&
           "${RUNNER_TEMP}/gen-arch" --agents-home . --check
+
+      - name: check-skills
+        run: >-
+          rustc --edition 2024 -O .github/scripts/check-skills.rs -o "${RUNNER_TEMP}/check-skills" &&
+          "${RUNNER_TEMP}/check-skills"
