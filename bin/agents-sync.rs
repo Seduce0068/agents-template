@@ -169,7 +169,7 @@ fn permission_yaml(doc: &serde_json::Value, access: &str) -> Result<String, Stri
 fn render_opencode(agent: &Agent, ov: &OpencodeOverride, doc: &serde_json::Value) -> Result<String, String> {
     let mut out = String::new();
     out.push_str("---\n");
-    out.push_str(&format!("description: {}\n", agent.description));
+    out.push_str(&format!("description: '{}'\n", agent.description.replace('\'', "''")));
     out.push_str("mode: subagent\n");
     out.push_str("# この file は ~/.agents/agents から生成される。直接編集しない。\n");
     out.push_str("# 正本: ~/.agents/agents/");
@@ -296,6 +296,28 @@ fn write_if_changed(path: &Path, content: &str) -> Result<bool, String> {
     }
     fs::write(path, content).map_err(|e| format!("{}: {e}", path.display()))?;
     Ok(true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn description_is_yaml_single_quoted() {
+        let agent = Agent {
+            name: "probe".into(),
+            description: "x: y 'q'".into(),
+            access: "read-only".into(),
+            body: "body".into(),
+        };
+        let ov = OpencodeOverride {
+            model: "m".into(),
+            fallbacks: vec![],
+        };
+        let doc = serde_json::json!({ "accessPermissions": { "read-only": [] } });
+        let out = render_opencode(&agent, &ov, &doc).expect("renders");
+        assert!(out.contains("description: 'x: y ''q'''"));
+    }
 }
 
 fn main() -> ExitCode {

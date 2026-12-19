@@ -44,6 +44,12 @@ export RAG_ALLOWED_ENDPOINT_HOSTS=opencode.ai
   `RAG_CLOUD_INPUT_TYPE_PASSAGE=passage` が必須）。
 - チャット回答（`answer_error`）は別途 `LLAMA_CHAT_URL` が必要。検索・投入は埋め込みだけで動く。
 
+### `gemini-embedding-2` 利用時の注意（公式 `gemini-embeddings-rag` 準拠）
+
+- **バッチ集約の罠**：`gemini-embedding-001` と異なり、`gemini-embedding-2` に複数入力をリストでまとめて渡すと 1 つの埋め込みに集約される。チャンクごとに個別リクエスト（並列制御）するか Batch API を使うこと。
+- **タスク指定の規約**：`gemini-embedding-2` のテキスト検索では `task_type` を送らず、テキスト内に `task: search result | query: ...` / `title: ... | text: ...` の形式で含めること（`task_type` は `gemini-embedding-001` 用）。
+- **次元と L2 正規化**：デフォルト 3,072 次元（MRL で 768 / 1,536 / 3,072）。API で次元指定した `gemini-embedding-2` ベクトルは正規化済みだが、手動トリミング時や `gemini-embedding-001` の 3,072 未満では L2 正規化が必須。
+
 ## 注意
 
 - 秘密値は表示しない。設定ファイルやトークンを echo しない。

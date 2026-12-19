@@ -80,15 +80,15 @@ status: draft
 
 ## ローカル運用（`policy-guard`）
 
-本環境では、`~/document/deepseek-harness/default-workspace/policy-guard` に純 Lean 4（Mathlib なし）＋ Rust ラッパーを配置し、
+本環境では、公開リポジトリ `Seduce0068/policy-guard` の純 Lean 4（Mathlib なし）＋ Rust ラッパーを
 `~/.local/bin/policy-guard` として利用する。
 
 ### 構成要素
 
 | コンポーネント | 役割 |
 | --- | --- |
-| `PolicyGuard.lean` | `Action`（12種）、`Facts`（9個の `Bool`）、`missingFacts`、`allowed`、8つの安全性定理を定義 |
-| `CheckAxioms.lean` | 8定理すべてに `#print axioms` を実行し、`sorryAx`・独自 `axiom` がゼロであることを機械確認 |
+| `PolicyGuard.lean` | `Action`（13種）、`Facts`（10個の `Bool`）、`missingFacts`、`allowed`、58 定理を定義 |
+| `CheckAxioms.lean` | モジュールの定理に `#print axioms` を実行し、`sorryAx`・独自 `axiom` がゼロであることを機械確認（CI が全定理のカバレッジも検証） |
 | `Main.lean` / `policy-guard-lean` | `lake build` で生成するネイティブバイナリ。JSON `{"allowed":...,"missing_facts":[...]}` と終了コード `0`/`1` を出力 |
 | `policy-guard.rs`（`~/.local/bin/policy-guard`） | `--repo` に対して `betterleaks` や `git diff` 検査を決定論実行し、`policy-guard-lean` へ渡す std のみの Rust ラッパー |
 

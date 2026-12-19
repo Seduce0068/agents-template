@@ -21,6 +21,7 @@
 
 | スキル | 著作権表示 | SPDX ライセンス | ライセンスファイル |
 | :--- | :--- | :--- | :--- |
+| `gemini-api-dev` | Copyright Google LLC (`google-gemini/gemini-skills` `f4f25e3`) | Apache-2.0 | `skills/gemini-api-dev/LICENSE` |
 | `imogui` | Copyright (c) 2026 MaryCache | MIT | `skills/imogui/LICENSE` |
 | `imozuru` | Copyright (c) 2026 MaryCache | MIT | `skills/imozuru/LICENSE` |
 | `tear` | Copyright (c) 2026 Anomaly | MIT | `skills/tear/LICENSE` |

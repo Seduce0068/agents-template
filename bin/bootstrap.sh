@@ -118,7 +118,12 @@ run() {
 }
 
 have() { command -v "$1" >/dev/null 2>&1; }
-first_line() { local out line=""; out="$("$@" 2>/dev/null || true)"; IFS= read -r line <<< "$out" || true; printf '%s\n' "$line"; }
+
+first_line() {
+  local line=""
+  IFS= read -r line < <("$@" 2>/dev/null) || true
+  printf '%s' "$line"
+}
 
 detect_os() {
   case "$(uname -s)" in
@@ -208,7 +213,18 @@ else
     else
       log "rustup を導入します"
       if [[ "$APPLY" -eq 1 ]]; then
-        curl --proto '=https' --tlsv1.2 --connect-timeout 15 --max-time 120 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+        TMP_RUSTUP="$(mktemp)"
+        chmod 0600 "$TMP_RUSTUP"
+        rustup_rc=0
+        if curl --proto '=https' --tlsv1.2 --connect-timeout 15 --max-time 120 -fsSL https://sh.rustup.rs -o "$TMP_RUSTUP"; then
+          sh "$TMP_RUSTUP" -y --profile minimal || rustup_rc=$?
+        else
+          rustup_rc=$?
+        fi
+        rm -f -- "$TMP_RUSTUP"
+        if [[ "$rustup_rc" -ne 0 ]]; then
+          exit "$rustup_rc"
+        fi
         export PATH="$HOME/.cargo/bin:$PATH"
       else
         log "[dry-run] rustup installer"
@@ -280,6 +296,7 @@ elif have opencode; then
 else
   if [[ "$APPLY" -eq 1 ]]; then
     TMP_INSTALL="$(mktemp)"
+    chmod 0600 "$TMP_INSTALL"
     install_rc=0
     if curl --proto '=https' --tlsv1.2 --connect-timeout 15 --max-time 120 -fsSL https://opencode.ai/install -o "$TMP_INSTALL"; then
       if [[ -n "$OPENCODE_VERSION" ]]; then

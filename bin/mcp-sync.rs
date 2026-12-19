@@ -249,6 +249,17 @@ fn mask_secrets(s: &str) -> String {
     out
 }
 
+/// 差分表示用に header の値をすべて伏せる（`Bearer` 以外の認証方式も漏らさない）。
+fn mask_header_values(v: &serde_json::Value) -> serde_json::Value {
+    let mut copy = v.clone();
+    if let Some(headers) = copy.get_mut("headers").and_then(|h| h.as_object_mut()) {
+        for value in headers.values_mut() {
+            *value = serde_json::Value::String("<redacted>".to_string());
+        }
+    }
+    copy
+}
+
 fn check_opencode(servers: &[Server], jsonc_path: &Path) -> Result<usize, String> {
     let text = fs::read_to_string(jsonc_path).map_err(|e| format!("{}: {e}", jsonc_path.display()))?;
     let doc: serde_json::Value = serde_json::from_str(&strip_jsonc(&text))
@@ -269,8 +280,12 @@ fn check_opencode(servers: &[Server], jsonc_path: &Path) -> Result<usize, String
                 drop_redacted(&mut got, &s.redact);
                 if want != got {
                     println!("diff: {} の定義が正本と一致しません", s.name);
-                    let w = mask_secrets(&serde_json::to_string(&want).unwrap_or_default());
-                    let g = mask_secrets(&serde_json::to_string(&got).unwrap_or_default());
+                    let w = mask_secrets(
+                        &serde_json::to_string(&mask_header_values(&want)).unwrap_or_default(),
+                    );
+                    let g = mask_secrets(
+                        &serde_json::to_string(&mask_header_values(&got)).unwrap_or_default(),
+                    );
                     println!("  expected: {}", truncate(&w, 300));
                     println!("  actual  : {}", truncate(&g, 300));
                     problems += 1;
@@ -565,6 +580,25 @@ fn write_if_changed(path: &Path, content: &str) -> Result<bool, String> {
     }
     fs::write(path, content).map_err(|e| format!("{}: {e}", path.display()))?;
     Ok(true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mask_header_values_hides_every_header_value() {
+        let value = serde_json::json!({
+            "url": "https://example.invalid/mcp",
+            "headers": { "Authorization": "Basic dXNlcjpwYXNz", "X-Api-Key": "sk-live-value" }
+        });
+        let masked = mask_header_values(&value);
+        let text = masked.to_string();
+        assert!(!text.contains("dXNlcjpwYXNz"));
+        assert!(!text.contains("sk-live-value"));
+        assert_eq!(masked["url"], "https://example.invalid/mcp");
+        assert_eq!(masked["headers"]["Authorization"], "<redacted>");
+    }
 }
 
 fn main() -> ExitCode {

@@ -25,6 +25,7 @@ import argparse
 import glob
 import http.client
 import json
+import math
 import os
 import re
 import ssl
@@ -318,10 +319,10 @@ def main() -> int:
     parser.add_argument("--json", dest="json_path", default="", help="結果をJSONで保存するパス")
     parser.add_argument("--force", action="store_true", help="--json の出力先を上書きする")
     args = parser.parse_args()
-    if args.delay < 0:
-        parser.error("--delay は 0 以上を指定してください")
-    if args.retry_wait < 0:
-        parser.error("--retry-wait は 0 以上を指定してください")
+    if not math.isfinite(args.delay) or args.delay < 0:
+        parser.error("--delay は 0 以上の有限数を指定してください")
+    if not math.isfinite(args.retry_wait) or args.retry_wait < 0:
+        parser.error("--retry-wait は 0 以上の有限数を指定してください")
 
     key, source = resolve_key(args.credential_store)
     if not key:
