@@ -221,7 +221,7 @@ const HARNESS_INVARIANTS: &[&str] = &[
     "memory-mcp-meta",
     "policy-guard",
     "hub-sync",
-    "Policy_discussion_casualconversation",
+    "<private-notes-repo>",
     "agent-hub/memory/",
     "references/knowledge-management.md",
     "事象 → 根本原因 → 回避策・判断",
