@@ -4,7 +4,7 @@ On 2026-12-18, all 43 redundant Azure skill copies across `skills-azure/` (22 di
 files, ~6.4 MB) and `skills-archive/` (21 directories, 729 files, ~4.7 MB) were removed,
 reclaiming ~11 MB on disk and eliminating 3-way drift. `skills/` is now the single canonical source
 for all 70 active skills (including all 28 skills in
-`.copilot-for-azure-skills-manifest.json`).
+[`.copilot-for-azure-skills-manifest.json`](../.copilot-for-azure-skills-manifest.json)).
 
 ## Current Inventory (Post-Cleanup, 2026-12-18)
 

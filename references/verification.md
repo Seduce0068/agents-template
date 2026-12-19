@@ -1,7 +1,7 @@
 ---
 type: Reference
 title: "ソフトウェア変更の標準検証ループ（詳細）"
-description: "formatter から AI review までの検証手順、ソース非参照の振る舞い検証、誤検知の扱い、rag-poc の失敗例"
+description: "formatter から AI review までの検証手順、構造化設定ファイルの事前検証つき確定、ソース非参照の振る舞い検証、誤検知の扱い"
 tags:
   - verification
   - runtime-proof
@@ -80,3 +80,28 @@ tags:
 - **PR 単位の軽量 AI 利用記録（DS-930 1.4.3）**:
   - 1 指示ごとではなく PR 単位で、`Author-Harness` に加えて
     「指示概要（1〜2 文、機密なし）」「実施テスト結果」「不採用案・残リスク」を簡潔に残す。
+
+## 構造化設定ファイル（YAML / JSON / XML / TOML）の事前検証つき確定（2026-12-19）
+
+YAML・JSON・XML・TOML 等の設定ファイルをコマンド経由のテキスト置換やワンライナーで直接上書きすると、
+インデント・カンマ・flow/block 記法の混在・独自タグ（例: `!!js`）の崩れによる構文エラーで
+サービスがクラッシュループに入りやすい（2026-12-19 に `~/.dsh/cordis.patch.yml` の複数行 flow 記法へ
+ブロック YAML を差し込み `YAMLParseError` → 502 となった事例）。
+
+構造化設定ファイルを変更するときは、エージェント経由で次の 4 段階を必ず踏む。
+
+1. **実ファイル構造の確認**: リポジトリのミラーや記憶に頼らず、編集対象の実ファイル形式
+   （flow/block 記法、独自タグ、文字コード等）を先に読む。
+2. **バックアップと一時ファイルへの書き出し（staging）**: 本番ファイルを直接編集せず、
+   バックアップを取得した上で一時ファイルに編集結果を作る。
+3. **実パーサー・linter による事前検証（validate）**: 対象ツール本体のパーサー・検証コマンドを
+   最優先し、汎用 linter で構文・スキーマを検査する。
+   - **JSON**: `jq empty <file>` / `python3 -m json.tool <file> >/dev/null`
+   - **YAML**: 対象ツール付属の YAML パーサー（独自タグ対応）または `yamllint` / `yq`
+   - **XML**: `xmllint --noout <file>`
+   - **TOML**: `python3 -c 'import tomllib, sys; tomllib.load(open(sys.argv[1], "rb"))' <file>`
+   - **サービス設定**: `systemd-analyze verify`、`caddy validate`、`nginx -t` 等
+4. **合格時のみ原子的差し替え（atomic swap）＋再起動**: 検証エラーが 1 件でも出た場合は
+   本番ファイルを一切変更せず終了する。サンドボックス制約（例: `workspace-write` による `~/.dsh` や
+   `~/.config` への書込制限）でエージェントが直接書けない場合も、検証失敗時に本番ファイルを
+   書き換えないガード付き手順のみ提示する。

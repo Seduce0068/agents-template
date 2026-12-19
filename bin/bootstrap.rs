@@ -31,10 +31,11 @@ use std::collections::BTreeSet;
 use std::env;
 use std::fs;
 use std::io::{self, Write};
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus, Stdio};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 const PKGS_DEBIAN: [&str; 10] = [
     "git",
@@ -198,68 +199,87 @@ fn curl_ok(url: &str) -> bool {
         .unwrap_or(false)
 }
 
-/// `mktemp` 相当（空ファイルを作る）。dry-run でも作成される元挙動に合わせる。
-fn mktemp() -> PathBuf {
-    let dir = env::temp_dir();
-    let mut n: u32 = 0;
-    loop {
-        let candidate = dir.join(format!("tmp.{}.{}", std::process::id(), n));
-        match fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&candidate)
-        {
-            Ok(_) => return candidate,
-            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => n += 1,
-            Err(e) => {
-                eprintln!("bootstrap.rs: mktemp: {}", e);
-                std::process::exit(1);
+/// 0600 権限で一時ファイルを作成し、Drop 時に自動削除するガード。
+struct TempFile {
+    path: PathBuf,
+}
+
+impl TempFile {
+    fn create() -> Self {
+        let dir = env::temp_dir();
+        let pid = std::process::id();
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let mut n: u32 = 0;
+        loop {
+            let candidate = dir.join(format!("bootstrap-{pid}-{nanos}-{n}.tmp"));
+            match fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .mode(0o600)
+                .open(&candidate)
+            {
+                Ok(_) => return Self { path: candidate },
+                Err(e) if e.kind() == io::ErrorKind::AlreadyExists => n += 1,
+                Err(e) => {
+                    eprintln!("bootstrap.rs: mktemp: {}", e);
+                    std::process::exit(1);
+                }
             }
         }
     }
+
+    fn path(&self) -> &Path {
+        &self.path
+    }
 }
 
-/// `curl ... https://sh.rustup.rs | sh -s -- -y --profile minimal` を pipefail 相当で実行。
+impl Drop for TempFile {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.path);
+    }
+}
+
+/// rustup インストーラを 0600 一時ファイルへ完全ダウンロードしてから実行する。
 fn rustup_install() -> i32 {
-    let mut curl = match Command::new("curl")
+    let tmp = TempFile::create();
+    let tmp_s = p(tmp.path());
+    let curl_rc = match Command::new("curl")
         .args([
             "--proto",
             "=https",
             "--tlsv1.2",
-            "-sSf",
+            "--connect-timeout",
+            "15",
+            "--max-time",
+            "120",
+            "-fsSL",
             "https://sh.rustup.rs",
+            "-o",
+            &tmp_s,
         ])
-        .stdout(Stdio::piped())
-        .spawn()
+        .status()
     {
-        Ok(c) => c,
+        Ok(s) => exit_code(s),
         Err(e) => {
             eprintln!("bootstrap.rs: curl: {}", e);
             return 127;
         }
     };
-    let stdin = match curl.stdout.take() {
-        Some(s) => Stdio::from(s),
-        None => Stdio::null(),
-    };
-    let mut sh = match Command::new("sh")
-        .args(["-s", "--", "-y", "--profile", "minimal"])
-        .stdin(stdin)
-        .spawn()
+    if curl_rc != 0 {
+        return curl_rc;
+    }
+    match Command::new("sh")
+        .args([&tmp_s, "-y", "--profile", "minimal"])
+        .status()
     {
-        Ok(s) => s,
+        Ok(s) => exit_code(s),
         Err(e) => {
-            let _ = curl.wait();
             eprintln!("bootstrap.rs: sh: {}", e);
-            return 127;
+            127
         }
-    };
-    let sh_status = sh.wait().map(exit_code).unwrap_or(127);
-    let curl_status = curl.wait().map(exit_code).unwrap_or(127);
-    if sh_status != 0 {
-        sh_status
-    } else {
-        curl_status
     }
 }
 
@@ -757,31 +777,40 @@ fn main() {
         log("skip");
     } else if have("opencode") {
         log(&format!("opencode: {}", version_first_line("opencode")));
-    } else {
-        let tmp = mktemp();
-        if state.cfg.apply {
-            let tmp_s = p(&tmp);
-            state.run_or_exit(
+    } else if state.cfg.apply {
+        let rc = {
+            let tmp = TempFile::create();
+            let tmp_s = p(tmp.path());
+            let curl_rc = state.run(
                 "curl",
-                &["-fsSL", "https://opencode.ai/install", "-o", &tmp_s],
+                &[
+                    "--proto",
+                    "=https",
+                    "--tlsv1.2",
+                    "--connect-timeout",
+                    "15",
+                    "--max-time",
+                    "120",
+                    "-fsSL",
+                    "https://opencode.ai/install",
+                    "-o",
+                    &tmp_s,
+                ],
             );
-            if state.cfg.opencode_version.is_empty() {
-                state.run_or_exit("bash", &[&tmp_s, "--no-modify-path"]);
+            if curl_rc != 0 {
+                curl_rc
+            } else if state.cfg.opencode_version.is_empty() {
+                state.run("bash", &[&tmp_s, "--no-modify-path"])
             } else {
                 let version = state.cfg.opencode_version.clone();
-                state.run_or_exit("bash", &[&tmp_s, "--no-modify-path", "--version", &version]);
+                state.run("bash", &[&tmp_s, "--no-modify-path", "--version", &version])
             }
-            match fs::remove_file(&tmp) {
-                Ok(()) => {}
-                Err(e) if e.kind() == io::ErrorKind::NotFound => {}
-                Err(e) => {
-                    eprintln!("bootstrap.rs: rm {}: {}", tmp_s, e);
-                    std::process::exit(1);
-                }
-            }
-        } else {
-            log("[dry-run] curl https://opencode.ai/install -> bash --no-modify-path");
+        };
+        if rc != 0 {
+            std::process::exit(rc);
         }
+    } else {
+        log("[dry-run] curl https://opencode.ai/install -> bash --no-modify-path");
     }
 
     // ---- 6. opencode config -------------------------------------------------

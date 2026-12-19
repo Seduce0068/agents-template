@@ -12,8 +12,8 @@ generated:
   by: agy
   at: "2026-12-07T13:27:11+09:00"
 verified:
-  - by: agy
-    at: "2026-12-07T13:27:11+09:00"
+  - by: dsh
+    at: "2026-12-19T21:00:35+09:00"
 status: stable
 ---
 
@@ -28,9 +28,11 @@ status: stable
 
 - Antigravity `/automation` を作る場合は `access_grants` を最小権限で定義し、テスト実行で
   権限確認後にダッシュボードで手動有効化する（`~/.gemini/antigravity-cli/builtin/skills/automation/SKILL.md` 参照）。
-- 2026-12-07 時点で `~/.gemini/config/sidecars/` は未登録（0 件）であり、稼働中の定期実行は OS 層（systemd user timers 26 本＋crontab 1 本）に集約されている。
+- 2026-12-19 再確認時点で `~/.gemini/config/sidecars/` は未登録（0 件）であり、稼働中の
+  定期実行は OS 層（systemd user timers 37 本＋crontab 1 本）に集約されている。
+  個別の周期は `systemctl --user list-timers --all` を正とする。
 
-## 稼働中の定期実行インベントリ（2026-12-07 確認）
+## 稼働中の定期実行インベントリ（2026-12-19 更新）
 
 ### 1. 監視・復旧・利用状況記録
 
@@ -43,6 +45,11 @@ status: stable
 | `dsh-agy-usage.timer` | 6 時間ごと (`00,06,12,18:00`) | `~/.config/opencode/scripts/agy-usage-log.py` |
 | `dsh-health-report.timer` | 毎日 `07:30` | `~/.dsh/scripts/health-report.sh` |
 | crontab (`opencode-tab-monitor`) | 10 分ごと | `~/.local/bin/opencode-tab-monitor` |
+| `dsh-skills-usage.timer` | 毎日 `04:00` | `~/.agents/bin/skills-usage.rs`（rust-script） |
+| `dsh-token-savings.timer` | 毎日 `04:20` | `~/.agents/bin/token-savings.rs`（rust-script） |
+| `dsh-rag-maintain.timer` | 毎日 `05:00` | `~/.config/opencode/scripts/rag-maintain.sh` |
+| `hub-collect.timer` | 毎日 `05:10` | `~/agent-hub/collector/target/release/hub-collect --hub ~/agent-hub` |
+| `dsh-audit-triage.timer` | 毎日 `09:00` | `~/.config/opencode/scripts/audit-triage.rs`（rust-script） |
 
 ### 2. 品質ゲート・セキュリティ・棚卸し
 
@@ -59,6 +66,7 @@ status: stable
 | `dsh-github-inventory.timer` | 毎週月曜 `09:00` | `~/document/deepseek-harness/default-workspace/passkey-gateway/scripts/github-inventory.sh` |
 | `dsh-advisory-check.timer` | 毎月 1 日 `07:00` | `~/document/deepseek-harness/default-workspace/passkey-gateway/scripts/advisory-check.sh` |
 | `ai-env-review-monthly.timer` | 毎月第 1 月曜 `10:00` | `~/document/deepseek-harness/default-workspace/passkey-gateway/scripts/ai-env-inventory.py` |
+| `dsh-lean-verify.timer` | 毎日 `05:30` | `~/.config/opencode/scripts/lean-verify.sh` |
 
 ### 3. バックアップ・更新・同期・収集
 
@@ -73,6 +81,9 @@ status: stable
 | `repo-deps-update.timer` | 毎日 `04:20` | `~/.local/share/repo-deps-auto/repo-deps-update --apply` |
 | `dsh-backup-offsite.timer` | 毎日 `04:00` | `~/document/deepseek-harness/default-workspace/passkey-gateway/scripts/backup-offsite.sh` |
 | `dsh-backup-r2.timer` | 毎日 `04:40` | `~/.dsh/scripts/backup-r2.sh` |
+| `public-sync.timer` | 毎日 `04:30` | `public-sync --manifest ~/agent-hub/config/public-sync-manifest.toml`（agent-hub） |
+| `dsh-backup-gdrive.timer` | 毎日 `04:50` | `~/.config/opencode/scripts/backup-gdrive.sh` |
+| `opencode-log-rotate.timer` | 毎日 | `logrotate -s ~/.local/share/logrotate/opencode.state ~/.config/logrotate.d/opencode` |
 
 - 上記以外に OS・パッケージ標準のユーザータイマー 3 本（`launchpadlib-cache-clean.timer`、`drkonqi-coredump-cleanup.timer`、`drkonqi-sentry-postman.timer`）が存在する。
 

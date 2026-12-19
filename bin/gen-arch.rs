@@ -302,10 +302,11 @@ fn build_architecture_json(m: &RepoMetrics) -> String {
   ],
   "edges": [
     {{ "from": "agent_hub", "to": "memory_mcp", "label": "freshness track" }},
-    {{ "from": "dsh", "to": "agy", "label": "agy -p delegate" }},
+    {{ "from": "dsh", "to": "agy", "label": "agy -p (interactive only)" }},
     {{ "from": "dsh", "to": "opencode", "label": "fallback 1" }},
     {{ "from": "dsh", "to": "policy_hook", "label": "PreToolUse" }},
     {{ "from": "dsh", "to": "spill_plugin", "label": "post-execute" }},
+    {{ "from": "gemini", "to": "agy", "label": "agy -p (single-shot)" }},
     {{ "from": "gemini", "to": "pc_gw", "label": "pc-cli HTTPS" }},
     {{ "from": "gemini", "to": "remote_mcp", "label": "keyless MCP" }},
     {{ "from": "muse", "to": "pc_gw", "label": "Pc Gw (RO)" }},
@@ -413,11 +414,12 @@ guardrails: "5. Deterministic Guardrails & Runtime" {{
   systemd_rt: "systemd --user & Device Bridge\nTimers & Tunnels" {{ style.border-radius: 10 }}
 }}
 
+control.gemini -> execution.agy: "agy -p (single-shot)"
 control.gemini -> hub.pc_gw: "pc-cli HTTPS"
 control.gemini -> ssot.remote_mcp: "keyless MCP"
 control.muse -> hub.pc_gw: "Pc Gw (RO)"
 control.t3code -> execution.opencode: "ACP control"
-execution.dsh -> execution.agy: "agy -p delegate"
+execution.dsh -> execution.agy: "agy -p (interactive only)"
 execution.dsh -> execution.opencode: "fallback 1"
 execution.dsh -> guardrails.policy_hook: "PreToolUse"
 execution.dsh -> guardrails.spill_plugin: "post-execute"
