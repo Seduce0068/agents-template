@@ -238,3 +238,71 @@ core が 12,000 トークン（日本語で約 10,000 文字）を超えたら�
 
 小さいモデルを使う場合は、AGENTS.md を分岐させず**注入する範囲で調整**する。
 サブエージェントにはタスクに必要な `references/` の 1〜2 ファイルだけを渡す。
+
+## コア指示とオーバーレイの契約（上書き / 追記スロット）
+
+`agents`（SSOT）と各ハーネスの設定ファイルの間で、何を置き換えてよく、何を必ず保持するかを定める。
+背景は [agents#58](https://github.com/<owner>/agents-template/issues/58)（Warp Factory Components 監査からの応用）。
+Warp ランタイムや `warp/...` 依存は採用しない。
+
+### 用語
+
+- **core**: `~/.agents/AGENTS.md`（常在）と `~/.agents/references/`（1 階層で読む詳細）。
+- **overlay**: ハーネス固有の設定・指示ファイル（`harness/`、`dsh-config`、`grobalOpencodeSettings` 等）。
+- **slot**: overlay が保持・変更してよい単位。フィールドか、見出しで区切られたルール群。
+
+### overlay の 4 類型
+
+| 類型 | 例 | 許すこと | 禁じること |
+| --- | --- | --- | --- |
+| reference | `~/.config/opencode/AGENTS.md` | core への参照 1 本＋ハーネス固有の追記 | core ルールの再掲・言い換え |
+| mirror | `harness/agy/GEMINI.md` | core の常在分を複製し、固有節を明示して加える | 追記専用スロットの削除・弱体化 |
+| field-replace | `harness/opencode/agents.json`、`opencode.jsonc` | 指定フィールドの差し替え | 無関係キーの削除・全置換 |
+| snapshot | `dsh-config/instructions/` 等の退避 | 実ファイルの記録 | 正本としての参照・手編集 |
+
+### 上書き可能フィールド（overlay が決めてよい）
+
+- モデル名・reasoning effort・runner / preset 名と、その割当
+- 起動コマンド・実行パス・ハーネス固有のツール名と権限表
+- `~` 展開後の実パス、OS 固有の分岐、UI / 表示・通知の設定
+- MCP の `supported` / `reason` と、ハーネス側だけの接続定義
+- `cordis.patch.yml` 等の生成設定における、明示されたキーの値
+
+上書きは **パッチ意味論**で行う。キーを消す場合は理由を PR に書く。
+
+### 追記専用スロット（core 更新時も必ず保持する）
+
+- 言語・応答規約（日本語、コード/パスは原文維持）
+- 安全・秘密・公開境界（秘密の外部送信禁止、公開前サニタイズ、policy-guard）
+- 検証ループ（formatter → build → lint → test → 差分レビュー）
+- PR 自己承認・自己マージ禁止と `Author-Harness` 申告
+- 並列着手・デグレ防止（既存 PR / Issue / claim の確認）
+- 文書形式（OKF / markdownlint）とメタルール（追記・退役・承認範囲）
+- 知見の 2 系統保存（`public-notes` と `agent-hub/memory/`）
+
+追記専用スロットの実効的な強制は `bin/check.rs` の `HARNESS_INVARIANTS` で行う。
+スロットを増やすときは同配列へ 1 行追加し、`AGENTS.md` と `harness/agy/GEMINI.md` の
+両方へ同じ文言を入れてから `bin/check.rs` を通す（現在 10 項目）。
+
+### 競合時の保留（update hold）
+
+1. `bin/sync.rs --check` などで core と overlay の差分を列挙する。
+2. 差分を上書き可能フィールドと追記専用スロットへ分類する。
+3. 追記専用スロットに差分があり、overlay 側に独自変更がある場合は自動適用しない（保留）。
+4. 保留時は core の旧値・新値・overlay の現行値を並べた diff を提示し、採否を記録する。
+5. 適用は一時ファイルへ生成 → 検証 → 同一ファイルシステム上で rename の順に行う。
+6. 適用後に `bin/check.rs` と `bin/check-routes.rs` を通し、結果を PR に書く。
+
+### 現行 overlay の棚卸し（2026-12-19）
+
+- `harness/agy/GEMINI.md`: mirror。10 の不変条件は保持済み。core と重複する記述が多く、
+  core 更新時に差分が二重化しやすい（mirror の許容コストとして記録）。
+- `~/.config/opencode/AGENTS.md`: reference。core への参照あり。固有の設定・TODO 運用のみ。
+- `harness/opencode/agents.json`: field-replace。サブエージェント定義と権限表。
+- `dsh-config`: snapshot（`instructions/`）＋プロジェクト `AGENTS.md`。
+- `grobalOpencodeSettings`: field-replace（`opencode.jsonc` の `instructions` と MCP）。
+
+### 非採用範囲
+
+Warp ランタイム、`warp/...` 依存、`latest` への自動追従、実行時の動的な指示マージ、
+新規外部依存の追加。

@@ -98,10 +98,14 @@ worktree の自動作成は、サンドボックス外のホスト側プロセ�
 - **PR レビュー**: レビュー着手前に `gh pr view <n> --json headRefOid,labels,reviews` で最新の
   `headRefOid`（SHA）と `reviewing:*` ラベルを確認する。着手時は `reviewing:<harness>` を付与し、
   レビュー完了後に外す（ラベルが無ければ §1 の手順で先に作成する）。
-- **自己承認禁止の徹底**: PR 本文の `Author-Harness` と同一のハーネスは承認・マージを行わない。
+- **自己承認禁止の徹底と `Author-Harness` 表記 SSOT**: PR 本文の `Author-Harness` と同一のハーネスは承認・マージを行わない。
   全ハーネスが同一 GitHub アカウントで動作する現行形態では、レビュー主体をアカウントでは
-  区別できないため、強制は PR 本文の `Author-Harness` 申告（CI で検証）と
-  ローカル `policy-guard`（実行ハーネスを既知として照合）の併用で行う。
+  区別できないため、強制は PR 本文の `Author-Harness` 申告（CI の `pr-harness-guard.yml` で厳格検証）と
+  ローカル `policy-guard` / `cross-harness-merge`（エイリアス正規化＋未知値 Fail-Closed）の併用で行う。
+  - **正規トークン（小文字固定）**: `dsh` / `agy` / `opencode` / `gemini` / `human` / `bot` / `claude`
+  - **禁止事項**: `gemini-task`・`antigravity` 等の別名、バッククォート、箇条書き・太字装飾、
+    括弧追記（例: `gemini (VM)`）、複数行の競合記載。モデル名や実行環境は `Author-Model:` / `Author-Env:` へ分離。
+  - **CI 集約**: 各リポの `pr-harness-guard.yml` は `Seduce0068/workflows/.github/workflows/pr-harness-guard.yml@v1` の再利用を標準とする。
 
 ## 4. `todo.md` と GitHub Issues の役割境界
 

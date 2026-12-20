@@ -26,7 +26,7 @@ hub: "3. Unified PC Hub & Gateways (Tier 1)" {
 
 ssot: "4. SSOT & Config Repos" {
   remote_mcp: "Remote MCP Servers\nKeyless HTTP (Context7/DeepWiki/Exa/Tavily)" { style.border-radius: 10 }
-  repo_agents: "<owner>/agents-template\n70 skills / 9225 UTF-8 chars" { style.border-radius: 10 }
+  repo_agents: "<owner>/agents-template\n71 skills / 9225 UTF-8 chars" { style.border-radius: 10 }
   repo_dsh: "Seduce0068/dsh-config\nProfiles & Spill Wrapper" { style.border-radius: 10 }
   repo_home: "home-config / linux-auto-update-template\nsystemd / auto-update / agent-pull" { style.border-radius: 10 }
   repo_pg: "Seduce0068/policy-guard\nLean 4 + Rust Hook" { style.border-radius: 10 }
@@ -38,11 +38,12 @@ guardrails: "5. Deterministic Guardrails & Runtime" {
   systemd_rt: "systemd --user & Device Bridge\nTimers & Tunnels" { style.border-radius: 10 }
 }
 
+control.gemini -> execution.agy: "agy -p (single-shot)"
 control.gemini -> hub.pc_gw: "pc-cli HTTPS"
 control.gemini -> ssot.remote_mcp: "keyless MCP"
 control.muse -> hub.pc_gw: "Pc Gw (RO)"
 control.t3code -> execution.opencode: "ACP control"
-execution.dsh -> execution.agy: "agy -p delegate"
+execution.dsh -> execution.agy: "agy -p (interactive only)"
 execution.dsh -> execution.opencode: "fallback 1"
 execution.dsh -> guardrails.policy_hook: "PreToolUse"
 execution.dsh -> guardrails.spill_plugin: "post-execute"
@@ -54,7 +55,7 @@ hub.pc_gw -> hub.pc_mcp: "allowlist forward"
 hub.pc_mcp -> execution.dsh: "headless run"
 hub.pc_mcp -> guardrails.systemd_rt: "status / device"
 hub.pc_mcp -> hub.agent_hub: "state/memory RO"
-ssot.repo_agents -> execution.dsh: "AGENTS + 70 skills"
+ssot.repo_agents -> execution.dsh: "AGENTS + 71 skills"
 ssot.repo_agents -> execution.opencode: "shared skills"
 ssot.repo_dsh -> execution.dsh: "cordis.patch.yml"
 ssot.repo_dsh -> guardrails.spill_plugin: "tools/spill.rs"

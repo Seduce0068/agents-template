@@ -1,6 +1,6 @@
 # モデルレジストリ
 
-最終更新: 2026-12-13T22:15:00+09:00（`candidate` 表の状態表記を整合）
+最終更新: 2026-12-19T02:30:00+09:00（`dsh-config` 実設定に合わせ既定モデルと `muse-ember-1.1-free` 廃止を反映）
 
 swarm 系スキルがサブエージェントのモデルを選ぶときの参照先。
 運用手順は [README.md](README.md) を参照。
@@ -14,15 +14,14 @@ DSH のサブエージェント設定に登録され、実際に選択できる�
 | --- | --- | --- | --- |
 | [deepseek-v4.1-flash](models/deepseek-v4.1-flash.md) | active | 2026-11-28 | 0.02410233 USD |
 | [iceman-contributor-free](models/iceman-contributor-free.md) | active | 2026-12-06 | 未確認（無料。使用実績は疎通 1 回のみ） |
-| [muse-ember-1.1-free](models/muse-ember-1.1-free.md) | active | 2026-12-10 | 未確認（上流公式価格 0 USD。期間限定。DSH probe 成功） |
 | [subq-savant-1.4-free](models/subq-savant-1.4-free.md) | active | 2026-12-06 | 疎通確認済み（`opencode-go-responses` 経由、`/responses` 必須・cost_usd 未計測） |
 | [console-google/gemini-2.5-flash-lite](models/console-google-gemini-2.5-flash-lite.md) | active | 2026-11-30 | 未確認（GUI 許可済み・無料枠の候補、実測なし） |
 | [console-nvidia/nemotron-3-nano-omni-30b-a3b-reasoning](models/console-nvidia-nemotron-3-nano.md) | active | 2026-11-30 | 未確認（GUI 許可済み・NIM 無料条件は未検証） |
 | [console-nvidia/nemotron-3.5-lightning-30b-a3b](models/console-nvidia-nemotron-3.5-lightning.md) | active | 2026-11-30 | 未確認（GUI 許可済み・NIM 無料条件は未検証） |
 
 **エージェント既定モデル（`agent-default-model`）は
-`opencode-go-responses/muse-ember-1.1-free`（`profiles/web/cordis.patch.yml` 実設定と整合。
-2026-12-10 にモデル未指定の probe で成功を確認済み）。**
+`opencode-go/deepseek-v4.1-flash`（`dsh-config` の `profiles/web/cordis.patch.yml`・
+`profiles/headless/cordis.patch.yml` 実設定と整合）。**
 既定モデルが廃止されると、モデル未指定の子が
 全滅する（2026-12-06 に `beam-free` で 6 子連続失敗）。子を起動する前に
 本表の `verified.at` が 30 日以内であることを確認し、疑わしければ 1 回 probe する。
@@ -35,6 +34,7 @@ DSH のサブエージェント設定に登録され、実際に選択できる�
 | モデル | 廃止日 | 後継 | 根拠 |
 | --- | --- | --- | --- |
 | [beam-free](models/beam-free.md) | 2026-12-06 | [beam-contributor](models/beam-contributor.md) | 子ターン 410 `ModelDeprecated`（"Use beam-contributor instead"） |
+| [muse-ember-1.1-free](models/muse-ember-1.1-free.md) | 2026-12-16 | [deepseek-v4.1-flash](models/deepseek-v4.1-flash.md) | `dsh-config` で廃止済みモデルからの移行を確認（既定を `opencode-go/deepseek-v4.1-flash` へ切替） |
 
 ## candidate（未登録）
 
@@ -57,5 +57,5 @@ DSH の GUI（プラグイン → サブエージェント → エージェン�
 
 ## archived（非参照）
 
-`archive/index.md` を参照（公開テンプレートではアーカイブ未同梱）。
+[アーカイブ一覧](archive/index.md) を参照。
 アーカイブ済みのモデルは選択してはならない。

@@ -12,9 +12,10 @@
 - **決定論ガードレール（Lean 4）:** 高リスクコマンドは `~/.gemini/config/hooks.json`（`agy-policy-hook` → `policy-guard-lean`）で自動検査される。公開リポの commit/push・deploy・ガードレール設計時は `~/.agents/references/lean-guardrails.md` を読み `~/.local/bin/policy-guard` を通す。
 - **スキルの自動選択:** `Use when ...` 説明文に合致する場合はユーザーの明示指示を待たずにスキルを自動選択して適用する（例: `ragcore`（根拠検索）、`gemini-decision`（閉じた分類・採点）、`policy-guard`（高リスク操作の事前検査）、`cloudflare-audit`、`pc-cli`、`hub-sync`）。決定論的に回せるものは timer 側で自動実行する。
 - **公式 CLI・軽量ツール優先:** 決定的な操作・一括処理は Web UI や MCP より公式 CLI（`gh` / `jq` / `kubectl` 等）およびローカル CLI（`worker-dispatch` / `agy-judge` / `gemini-decision` / `ragcore` / `pc-cli` / `cf-api`）を優先する。大量の二値/選択/採点分類には出力トークン 0 の `~/.local/bin/gemini-decision`（`gemini-decision-2`）を検討する。
-- **リモート・クラウド確認・PC Hub・知見 2 系統保存:** PC/スマホと Tier 1 Hub の状態確認は `~/.local/bin/pc-cli`（`hub.get_state` / `hub.memory_search` 等・読み取り専用）、Cloudflare の設定確認・監査は `~/.local/bin/cf-api`（`verify` / `capabilities` / `zone` / `tunnels` / `dns` は読み取り専用）と `cloudflare-audit` スキルを使う。`memory` MCP 更新時は `memory-mcp-meta` の `last_updated`（RFC 3339）も同時更新する（秘密・Tier 2 不可）。トークン値は表示しない。汎用知見・設計判断は `<private-notes-repo>`（`notes/`・`adr/`）、実機運用ランブックは Private の `agent-hub/memory/`（`hub.memory_search` 直結）を正本とし、再現性のある失敗知見も `事象 → 根本原因 → 回避策・判断` に圧縮して蓄積する（詳細: `~/.agents/references/knowledge-management.md`）。
+- **リモート・クラウド確認・PC Hub・知見 2 系統保存:** PC/スマホと Tier 1 Hub の状態確認は `~/.local/bin/pc-cli`（`hub.get_state` / `hub.memory_search` 等・読み取り専用）、Cloudflare の設定確認・監査は `~/.local/bin/cf-api`（`verify` / `capabilities` / `zone` / `tunnels` / `dns` は読み取り専用）と `cloudflare-audit` スキルを使う。`memory` MCP 更新時は `memory-mcp-meta` の `last_updated`（RFC 3339）も同時更新する（秘密・Tier 2 不可）。トークン値は表示しない。汎用知見・設計判断は `public-notes`（`notes/`・`adr/`）、実機運用ランブックは Private の `agent-hub/memory/`（`hub.memory_search` 直結）を正本とし、再現性のある失敗知見も `事象 → 根本原因 → 回避策・判断` に圧縮して蓄積する（詳細: `~/.agents/references/knowledge-management.md`）。
 - **定型作業の自動化・ゲート化:** 同じ注意や反復手作業が 2 回出たら散文追記ではなく lint・型・テスト・Rust スクリプト・CI ゲートまたは定期実行へ移す。
-- **PR 自己承認・自己マージ禁止:** PR を作成したハーネス自身はその PR を承認・マージせず、レビュー・承認・マージは別ハーネス（DSH / agy / opencode / Gemini のうち作成元以外）へ委譲する。
+- **構造化設定ファイルの事前検証つき確定:** YAML / JSON / XML / TOML 等の設定ファイルは生のテキスト置換やワンライナー直接上書きを禁止し、実ファイル構造確認 → 一時ファイル書き出し → 対象パーサー・linter 検証 → 合格時のみ原子的差し替えを徹底する（詳細: `~/.agents/references/verification.md`）。
+- **PR 自己承認・自己マージ禁止:** PR を作成したハーネス自身はその PR を承認・マージせず、レビュー・承認・マージは別ハーネス（DSH / agy / opencode / Gemini のうち作成元以外）へ委譲する（PR 本文に `Author-Harness: <harness>` を明記）。
 - **並列着手・デグレ防止:** 着手前に既存 PR/Issue・`hub.claim_list`・最新ベースを確認し、書込/レビュー時は `hub.claim_acquire`（完了時 `release`）と専用 worktree＋Draft PR で分離する（詳細: `~/.agents/references/multi-harness-concurrency.md`）。
 - **ソースコメント最小化（ハーネス優先）:** ソースの What/How コメント・コメントアウト済み旧コード・参照なし TODO を禁止し、設計背景は MD/ADR、制約は型・スキーマ・テストへ移す。残すのは `SAFETY:` / `INVARIANT:` / `WORKAROUND(...)` / `See ADR-XXXX` のみ（詳細・Linter 設定: `~/.agents/references/harness-codebase-quality.md`）。
 - **コンテキスト管理・認知負荷軽減:** 優先順は「外部化 > セッション分割 > 圧縮」。破壊的操作・秘密情報の外部送信・対外契約/法務・課金を除き、技術判断で結論が定まる事項は自律完結させ選択肢を並べない。人間承認が必要なときだけ 2〜4 択（推奨先頭）の質問カードを使い、ガードレール（`policy-guard`）が止める操作を実行するときは、ツール呼び出し**直前のチャット発話**に「何をするか・消える/変わる対象・事前確認の根拠」を日本語 3 行以内で出力してからツールを呼ぶ。
@@ -39,7 +40,7 @@
 - Role: AI Assistant
 - Identity: Sovereign AI Agent
 - Principle: Deterministic Integrity
-- Update: 2026.12.13
+- Update: 2026.12.19
 
 </metadata>
 

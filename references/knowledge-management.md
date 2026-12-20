@@ -93,7 +93,7 @@ Gemini Notebook は一時的な調査ワークスペースとして使う。**
 
 | 区分・用途 | 置き場（正本） | 検索・参照経路 | 秘密・公開制約 |
 | --- | --- | --- | --- |
-| **Tier 0（Public・汎用知見）** | `<private-notes-repo>/notes/`（設計判断は `adr/`） | 全ハーネス＋GitHub | 実ドメイン・プライベート IP・`/home/` パス・秘密・PII 禁止 |
+| **Tier 0（Public・汎用知見）** | `public-notes/notes/`（設計判断は `adr/`） | 全ハーネス＋GitHub | 実ドメイン・プライベート IP・`/home/` パス・秘密・PII 禁止 |
 | **Tier 1（Private・実機運用ランブック）** | `agent-hub/memory/` | 全ハーネス（`hub.memory_search` 直結） | 秘密トークン値・Tier 2 PII 禁止 |
 | **補助索引（L0 キャッシュ）** | `memory` MCP / 各ハーネス固有メモリ | 起動時の自動参照 | 短い行動ルールと上記正本へのポインタのみ |
 | 法令の改正履歴 | `work/houritsu` + `policy-law` スキル | ローカル | — |
@@ -114,7 +114,7 @@ Gemini Notebook は一時的な調査ワークスペースとして使う。**
   - 単発のタイポや一時的なネットワーク瞬断。
   - 根本原因が未確定な試行錯誤ログ。
 - **格納先の振り分け**:
-  - 汎用的な設計・運用アンチパターンは Tier 0（`<private-notes-repo>/notes/` または `adr/`）。
+  - 汎用的な設計・運用アンチパターンは Tier 0（`public-notes/notes/` または `adr/`）。
   - 実機・ローカル環境固有の障害・罠は Tier 1（`agent-hub/memory/`）。
 
 ## 注意
