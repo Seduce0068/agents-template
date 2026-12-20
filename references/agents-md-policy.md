@@ -278,7 +278,7 @@ Warp ランタイムや `warp/...` 依存は採用しない。
 - PR 自己承認・自己マージ禁止と `Author-Harness` 申告
 - 並列着手・デグレ防止（既存 PR / Issue / claim の確認）
 - 文書形式（OKF / markdownlint）とメタルール（追記・退役・承認範囲）
-- 知見の 2 系統保存（`Policy_discussion_casualconversation` と `agent-hub/memory/`）
+- 知見の 2 系統保存（`public-notes` と `agent-hub/memory/`）
 
 追記専用スロットの実効的な強制は `bin/check.rs` の `HARNESS_INVARIANTS` で行う。
 スロットを増やすときは同配列へ 1 行追加し、`AGENTS.md` と `harness/agy/GEMINI.md` の
