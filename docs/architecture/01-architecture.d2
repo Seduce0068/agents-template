@@ -26,7 +26,7 @@ hub: "3. Unified PC Hub & Gateways (Tier 1)" {
 
 ssot: "4. SSOT & Config Repos" {
   remote_mcp: "Remote MCP Servers\nKeyless HTTP (Context7/DeepWiki/Exa/Tavily)" { style.border-radius: 10 }
-  repo_agents: "<owner>/agents-template\n71 skills / 9225 UTF-8 chars" { style.border-radius: 10 }
+  repo_agents: "<owner>/agents-template\n44 skills / 8755 UTF-8 chars" { style.border-radius: 10 }
   repo_dsh: "Seduce0068/dsh-config\nProfiles & Spill Wrapper" { style.border-radius: 10 }
   repo_home: "home-config / linux-auto-update-template\nsystemd / auto-update / agent-pull" { style.border-radius: 10 }
   repo_pg: "Seduce0068/policy-guard\nLean 4 + Rust Hook" { style.border-radius: 10 }
@@ -55,7 +55,7 @@ hub.pc_gw -> hub.pc_mcp: "allowlist forward"
 hub.pc_mcp -> execution.dsh: "headless run"
 hub.pc_mcp -> guardrails.systemd_rt: "status / device"
 hub.pc_mcp -> hub.agent_hub: "state/memory RO"
-ssot.repo_agents -> execution.dsh: "AGENTS + 71 skills"
+ssot.repo_agents -> execution.dsh: "AGENTS + 44 skills"
 ssot.repo_agents -> execution.opencode: "shared skills"
 ssot.repo_dsh -> execution.dsh: "cordis.patch.yml"
 ssot.repo_dsh -> guardrails.spill_plugin: "tools/spill.rs"

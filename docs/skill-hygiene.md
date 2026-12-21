@@ -2,17 +2,21 @@
 
 On 2026-12-18, all 43 redundant Azure skill copies across `skills-azure/` (22 directories, 981
 files, ~6.4 MB) and `skills-archive/` (21 directories, 729 files, ~4.7 MB) were removed,
-reclaiming ~11 MB on disk and eliminating 3-way drift. `skills/` is now the single canonical source
-for all 70 active skills (including all 28 skills in
-[`.copilot-for-azure-skills-manifest.json`](../.copilot-for-azure-skills-manifest.json)).
+reclaiming ~11 MB on disk and eliminating 3-way drift.
 
-## Current Inventory (Post-Cleanup, 2026-12-18)
+On 2026-12-21, to reduce always-on skill-catalog token overhead (estimated ~4,783 tokens across
+28 frontmatter descriptions, ~45.9% of the previous ~10,428-token catalog) and prevent unrelated
+skill misfires, all 28 Azure/Microsoft manifest skills in
+[`.copilot-for-azure-skills-manifest.json`](../.copilot-for-azure-skills-manifest.json) were moved
+from `skills/` to `skills-archive/` with zero overlap.
 
-| Directory | Skill Count | Size | Overlap with `skills/` | Status |
-| --- | ---: | ---: | ---: | --- |
-| `skills/` | 70 | 13M | — (canonical) | Single canonical source |
-| `skills-azure/` | 0 | 4.0K | 0 | 22 redundant copies removed on 2026-12-18 |
-| `skills-archive/` | 0 | 4.0K | 0 | 21 redundant copies removed on 2026-12-18 |
+## Current Inventory (Post-Archival, 2026-12-21)
+
+| Directory | Skill Count | Overlap with `skills/` | Status |
+| --- | ---: | ---: | --- |
+| `skills/` | 44 | — (canonical) | Active skills loaded into always-on catalog |
+| `skills-archive/` | 28 | 0 | 28 Azure/Microsoft manifest skills archived on 2026-12-21 |
+| `skills-azure/` | 0 | 0 | 22 redundant copies removed on 2026-12-18 |
 
 ## Automated CI Gate (`.github/scripts/check-skills.rs`)
 
@@ -26,10 +30,19 @@ for all 70 active skills (including all 28 skills in
    `skills/`, `skills-azure/`, and `skills-archive/` (tightened from `--max-overlap 22` on
    2026-12-18).
 
-## Completed Cleanup (2026-12-18)
+## Change History
 
-1. Confirmed `skills/` as the single authoritative source for all 70 active skills (including all
-   28 manifest skills).
+### 2026-12-21 — Archive 28 Azure/Microsoft Skills
+
+1. Moved all 28 manifest skills (`.copilot-for-azure-skills-manifest.json`) from `skills/` to
+   `skills-archive/` via `git mv`.
+2. Reduced active skill catalog from 72 to 44 skills (~4,783 estimated frontmatter tokens saved).
+3. Restore any individual skill back to `skills/` only when working on Azure/Microsoft projects.
+
+### 2026-12-18 — Redundant Mirror Cleanup
+
+1. Confirmed `skills/` as the single authoritative source for all active skills (including all
+   28 manifest skills at the time).
 2. Removed all 22 redundant copies from `skills-azure/` and all 21 redundant copies from
    `skills-archive/` (43 directories, 1,710 files, ~11 MB reclaimed), retaining only each
    directory's `README.md`.

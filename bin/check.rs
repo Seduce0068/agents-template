@@ -3,6 +3,8 @@
 //! ドリフトを検出する。読み取り専用で、ファイルは変更しない。
 //!
 //! 使い方: ~/.agents/bin/check.rs [--quiet] [--routes-only] [--drift-only]
+//!   --routes-only: bin/check-routes.rs（導線・サイズ上限・オーバーレイ契約検査）のみ実行
+//!   --drift-only:  ハーネス間ドリフト検査のみ実行
 //!
 //! ```cargo
 //! [package]
@@ -541,7 +543,7 @@ fn main() -> ExitCode {
     }
 
     if !drift_only {
-        reporter.say("\n=== 10. references 導線・サイズ上限 ===");
+        reporter.say("\n=== 10. references 導線・サイズ上限・オーバーレイ契約 ===");
         let routes = agents_home.join("bin/check-routes.rs");
         let (ok, out) = run(
             "rust-script",
