@@ -1,0 +1,3 @@
+# Non-Rust script allowlist (ratchet)
+# Newly added .py / .sh / .ps1 / .bat / .cmd files fail CI unless listed here with a technical reason.
+# Format: <repo-relative-path> # <reason>
