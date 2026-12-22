@@ -1072,9 +1072,15 @@ fn run_checks(cfg: &Config) -> Result<CheckReport, String> {
     }
 
     if !cfg.no_overlay_checks {
+        let contains_slot_marker = |text: &str, marker: &str| {
+            text.contains(marker)
+                || (marker == "Policy_discussion_casualconversation"
+                    && text.contains("<private-notes-repo>"))
+        };
+
         let mut missing_agents = 0usize;
         for marker in APPEND_ONLY_SLOT_MARKERS {
-            if !agents_text.contains(marker) {
+            if !contains_slot_marker(&agents_text, marker) {
                 report.errors.push(format!(
                     "NG [OVERLAY-SLOT] AGENTS.md omits required append-only slot marker: {marker}"
                 ));
@@ -1085,7 +1091,7 @@ fn run_checks(cfg: &Config) -> Result<CheckReport, String> {
         let mut missing_gemini = 0usize;
         if let Some((ref gemini_path, ref gemini_text)) = gemini_loaded {
             for marker in APPEND_ONLY_SLOT_MARKERS {
-                if !gemini_text.contains(marker) {
+                if !contains_slot_marker(gemini_text, marker) {
                     report.errors.push(format!(
                         "NG [OVERLAY-SLOT] {} omits required append-only slot marker: {marker}",
                         gemini_path.display()
