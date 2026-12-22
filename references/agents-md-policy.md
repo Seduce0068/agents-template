@@ -242,67 +242,131 @@ core が 12,000 トークン（日本語で約 10,000 文字）を超えたら�
 ## コア指示とオーバーレイの契約（上書き / 追記スロット）
 
 `agents`（SSOT）と各ハーネスの設定ファイルの間で、何を置き換えてよく、何を必ず保持するかを定める。
-背景は [agents#58](https://github.com/<owner>/agents-template/issues/58)（Warp Factory Components 監査からの応用）。
-Warp ランタイムや `warp/...` 依存は採用しない。
+背景は [agents#58](https://github.com/<owner>/agents-template/issues/58)
+（Warp Factory Components / Open Factory Spec v0.2.0 監査からの応用）。
+ツール本体・Warp ランタイム・`warp/...` 依存は採用しない。
 
 ### 用語
 
-- **core**: `~/.agents/AGENTS.md`（常在）と `~/.agents/references/`（1 階層で読む詳細）。
-- **overlay**: ハーネス固有の設定・指示ファイル（`harness/`、`dsh-config`、`grobalOpencodeSettings` 等）。
-- **slot**: overlay が保持・変更してよい単位。フィールドか、見出しで区切られたルール群。
+- **core**: `~/.agents/AGENTS.md`（常在）と `~/.agents/references/`（1 階層で読む詳細）、および中立サブエージェント定義 `~/.agents/agents/*.md`。
+- **overlay**: ハーネス固有の設定・指示ファイル（`harness/agy/GEMINI.md`、`harness/opencode/agents.json`、
+  `~/.config/opencode/AGENTS.md`、`dsh-config`、`grobalOpencodeSettings` 等）。
+- **slot**: overlay が保持・変更してよい単位。設定フィールド、または見出し・マーカで区切られたルール群。
 
 ### overlay の 4 類型
 
 | 類型 | 例 | 許すこと | 禁じること |
 | --- | --- | --- | --- |
-| reference | `~/.config/opencode/AGENTS.md` | core への参照 1 本＋ハーネス固有の追記 | core ルールの再掲・言い換え |
-| mirror | `harness/agy/GEMINI.md` | core の常在分を複製し、固有節を明示して加える | 追記専用スロットの削除・弱体化 |
-| field-replace | `harness/opencode/agents.json`、`opencode.jsonc` | 指定フィールドの差し替え | 無関係キーの削除・全置換 |
-| snapshot | `dsh-config/instructions/` 等の退避 | 実ファイルの記録 | 正本としての参照・手編集 |
+| reference | `~/.config/opencode/AGENTS.md`、プロジェクト `AGENTS.md` | core への参照 1 本＋ハーネス/プロジェクト固有の追記 | core ルールの再掲・言い換え・弱体化 |
+| mirror | `harness/agy/GEMINI.md` | core の常在分を複製し、固有節を明示して加える | 追記専用スロット（不変条件）の削除・弱体化 |
+| field-replace | `harness/opencode/agents.json`、`opencode.jsonc` | 許可リスト内の指定フィールドの差し替え | 本文・`access` 等の無断置換、管理対象外の無関係キー削除、`read-only` / `tests-only` 権限の緩和 |
+| snapshot | `dsh-config/instructions/` 等の退避 | 実ファイルの復元用控えとしての記録 | 正本としての参照・手編集 |
 
 ### 上書き可能フィールド（overlay が決めてよい）
 
-- モデル名・reasoning effort・runner / preset 名と、その割当
+- モデル名（`model` / `fallbackModels`）・reasoning effort・runner / preset 名と、その割当
 - 起動コマンド・実行パス・ハーネス固有のツール名と権限表
+  （ただし `read-only` の `edit` / `shell` / `subagent`、および `tests-only` の `shell` / `subagent` は `resource: "*"` の `deny` を維持）
 - `~` 展開後の実パス、OS 固有の分岐、UI / 表示・通知の設定
 - MCP の `supported` / `reason` と、ハーネス側だけの接続定義
 - `cordis.patch.yml` 等の生成設定における、明示されたキーの値
 
-上書きは **パッチ意味論**で行う。キーを消す場合は理由を PR に書く。
+上書きは **パッチ意味論**で行う。`harness/opencode/agents.json` ではトップレベルを
+`$comment` / `version` / `accessPermissions` / `agents`、各エージェント配下を `model` / `fallbackModels` に限定し、
+中立定義（`agents/*.md`）の本文や `access` を暗黙に上書きしない。管理対象外の無関係キー（他ツールや手動設定のキー）の削除は禁止し、
+許可リスト内の管理対象キーを削除する場合（例: `fallbackModels` の整理や廃止エージェント削除）は理由を PR に明記する。
 
-### 追記専用スロット（core 更新時も必ず保持する）
+### 追記専用スロット（`additional_instructions` 相当・コア更新時に保持すべき差分）
 
-- 言語・応答規約（日本語、コード/パスは原文維持）
-- 安全・秘密・公開境界（秘密の外部送信禁止、公開前サニタイズ、policy-guard）
-- 検証ループ（formatter → build → lint → test → 差分レビュー）
-- PR 自己承認・自己マージ禁止と `Author-Harness` 申告
-- 並列着手・デグレ防止（既存 PR / Issue / claim の確認）
-- 文書形式（OKF / markdownlint）とメタルール（追記・退役・承認範囲）
-- 知見の 2 系統保存（`Policy_discussion_casualconversation` と `agent-hub/memory/`）
+追記専用スロットは双方向の境界契約として機能する。
 
-追記専用スロットの実効的な強制は `bin/check.rs` の `HARNESS_INVARIANTS` で行う。
-スロットを増やすときは同配列へ 1 行追加し、`AGENTS.md` と `harness/agy/GEMINI.md` の
-両方へ同じ文言を入れてから `bin/check.rs` を通す（現在 10 項目）。
+1. **コア不変条件（設計上 overlay が削除・弱体化してはならないスロット）**:
+   - 言語・応答規約（日本語、コード/パスは原文維持）
+   - 安全・秘密・公開境界（秘密の外部送信禁止、公開前サニタイズ、`policy-guard`）
+   - 検証ループ（formatter → build → lint → test → 差分レビュー）
+   - PR 自己承認・自己マージ禁止と `Author-Harness` 申告
+   - 並列着手・デグレ防止（既存 PR / Issue / claim の確認）
+   - 文書形式（OKF / markdownlint）とメタルール（追記・退役・承認範囲）
+   - 知見の 2 系統保存（`Policy_discussion_casualconversation` と `agent-hub/memory/`）
+2. **ハーネス固有追記（core 更新時に上書き・消去してはならないスロット）**:
+   - `harness/agy/GEMINI.md` の固有節（§1〜§8: Local Reference Sovereignty、Tavily 指定、CLI Batching 等）
+   - `~/.config/opencode/AGENTS.md` の opencode 固有運用（TODO 書式、サブエージェント起動条件、MCP Code Mode）
+   - `~/.dsh/cordis.patch.yml` における生成ブロック末尾の手動追記
+     （`agents-sync.rs --check-dsh` は先頭一致で保護し、`dsh-persona` も `complete: true` ではなく `prefix:` を使う）
+   - プロジェクト `AGENTS.md` の固有検証コマンド・ディレクトリ契約
 
-### 競合時の保留（update hold）
+**機械検査の保証範囲と限界:**
 
-1. `bin/sync.rs --check` などで core と overlay の差分を列挙する。
+- 現在の機械検査が強制している範囲は、`bin/check.rs` の `HARNESS_INVARIANTS`（ローカル総合検査）および
+  `bin/check-routes.rs` の `APPEND_ONLY_SLOT_MARKERS`（CI `.github/workflows/docs.yml` で常時実行、既定 fail-closed）に登録された
+  **10 マーカーの部分文字列保持検出（`AGENTS.md` と `harness/agy/GEMINI.md` の双方向必須）**である。両配列の一致は
+  `bin/check-routes.rs` のユニットテストで機械検証している。
+- 上記 7 分類のうち 10 マーカーに含まれない項目（言語規約詳細・検証ループ詳細・OKF / markdownlint・Betterleaks 手順等）は、
+  `harness/agy/GEMINI.md` では `references/verification.md` / `references/secrets.md` へのリンク参照またはレビュー時の確認対象であり、
+  文字列マーカーでは機械強制していない。
+- また、部分文字列一致はマーカー語句を残したまま否定文や条件付き表現へ弱体化する改変を検出できないため、意味的な弱体化の有無は
+  クロスハーネス PR レビューで確認する。マーカーを増やすときは両配列へ 1 行追加し、`AGENTS.md` と `harness/agy/GEMINI.md` の両方へ同じ文言を入れてから
+  `bin/check-routes.rs` と `bin/check.rs` を通す。
+
+### ゲート単位オーバーライド（`gateOverrides` 相当）の要否評価
+
+- **結論**: **緩和方向のゲート単位オーバーライド（`gateOverrides`）は不採用**とする。
+  ドメイン別ワークフローやプロジェクト `AGENTS.md` では、**厳格化（追加ゲートの追記）のみ**を許可する。
+- **根拠**:
+  - `policy-guard`（`Seduce0068/policy-guard`、Lean 4 定理証明ベース、`references/lean-guardrails.md`）は、
+    13 種の `Action` と 10 個の `Facts` に対する安全命題（58 定理）を `#print axioms` で機械検証し、fail-closed を担保している。
+  - 設定ファイル側の `gateOverrides` で既存ゲート（`betterleaksPassed` / `differentHarness` / `humanApproved` 等）の
+    無効化・緩和を許すと、形式検証の保証が抜ける。
+  - 一方、能力・権限の縮小や追加チェック（例: `dsh-config` リポジトリ側の `tools/check-config.sh`、公開リポの `--public` 指定）は
+    安全側への単調増加（monotonic tightening）であり、追記専用スロットとして安全に表現できる。
+- **例外の扱い**: 既知の誤検知除外が必要な場合は汎用 `gateOverrides` を作らず、`.betterleaksignore` や
+  `policy-guard` 本体の Lean 4 仕様・定理更新（レビュー付き PR）として管理する。
+
+### 配布時の競合保留（update hold）＋差分提示ルールの採用範囲・非採用範囲
+
+| 区分 | 対象 | 扱い |
+| --- | --- | --- |
+| 採用（update hold） | `mirror` 型（`harness/agy/GEMINI.md` ↔ `~/.gemini/GEMINI.md`） | 自動上書き禁止。正本↔home の差分検知は `bin/check.rs`、`AGENTS.md`↔`GEMINI.md` の 10 マーカー保持・リンク検査は `bin/check-routes.rs` で行い、差分提示＋レビュー付きで反映 |
+| 採用（update hold） | 生成ブロック＋手動追記の混在ファイル（`~/.dsh/cordis.patch.yml`、`~/.config/opencode/opencode.jsonc` の MCP ブロック） | `bin/agents-sync.rs --check-dsh` / `bin/mcp-sync.rs --check` / `--check-dsh` で不一致時は exit 1 で停止（保留）。DSH 側への手動反映は `--emit-*` 断片と差分突合し、一時ファイル検証後に原子的差し替え。なお現行の `bin/mcp-sync.rs --apply` は JSON 検証後に `opencode.jsonc` へ直接書き込む実装 |
+| 採用（update hold） | 追記専用スロット（`HARNESS_INVARIANTS` 対象）に独自変更がある場合 | 自動適用せず保留し、採否を PR に記録 |
+| 非採用（再生成） | 純粋な生成専用ファイル（`~/.config/opencode/agents/*.md`） | ヘッダで直接編集禁止を明記。`bin/agents-sync.rs --check` で事前検知し、`--apply` で再生成（直接書き込み。正本にない余剰 `.md` は自動削除しないため、余剰が報告された場合は手動削除後に `--check` を再実行） |
+| 非採用（一方向控え） | `snapshot` 型バックアップ（`dsh-config/instructions/`） | `dsh-config` リポジトリ側の `tools/export-instructions.sh`（既定 dry-run）による一方向エクスポート |
+
+保留時の手順:
+
+1. `bin/agents-sync.rs --check` / `--check-dsh`、`bin/mcp-sync.rs --check` / `--check-dsh`、
+   `bin/check.rs`、`bin/check-routes.rs` で core と overlay の差分を列挙する。
 2. 差分を上書き可能フィールドと追記専用スロットへ分類する。
-3. 追記専用スロットに差分があり、overlay 側に独自変更がある場合は自動適用しない（保留）。
-4. 保留時は core の旧値・新値・overlay の現行値を並べた diff を提示し、採否を記録する。
-5. 適用は一時ファイルへ生成 → 検証 → 同一ファイルシステム上で rename の順に行う。
+3. 採用範囲の対象で overlay 側に独自変更がある場合は自動適用しない（保留）。
+4. 保留時は core の旧値・新値・overlay の現行値を並べた diff を提示し、採否を PR に記録する。
+5. 手動反映で構造化設定を更新する場合は、適用前に退避コピーを作成し、
+   「一時ファイルへ生成 → パーサー/linter 検証 → 同一ファイルシステム上で原子的差し替え」の順に行う
+   （`references/verification.md`）。`agents-sync --apply` / `mcp-sync --apply` を使う場合も、
+   適用前の対象ファイルを退避または git 管理下で差分確認できる状態にする。
 6. 適用後に `bin/check.rs` と `bin/check-routes.rs` を通し、結果を PR に書く。
+7. **ロールバック手順**: 適用後に検証が失敗した場合は、退避ファイル（または git 管理下なら `git checkout -- <path>`）へ復元し、
+   再度 `bin/check.rs` / `bin/check-routes.rs` を実行して適用前の状態へ戻ったことを確認する。
 
-### 現行 overlay の棚卸し（2026-12-19）
+### 現行 overlay の棚卸し（2026-12-20 実ファイル検証）と検証観点
 
-- `harness/agy/GEMINI.md`: mirror。10 の不変条件は保持済み。core と重複する記述が多く、
-  core 更新時に差分が二重化しやすい（mirror の許容コストとして記録）。
-- `~/.config/opencode/AGENTS.md`: reference。core への参照あり。固有の設定・TODO 運用のみ。
-- `harness/opencode/agents.json`: field-replace。サブエージェント定義と権限表。
-- `dsh-config`: snapshot（`instructions/`）＋プロジェクト `AGENTS.md`。
-- `grobalOpencodeSettings`: field-replace（`opencode.jsonc` の `instructions` と MCP）。
+実ファイルを突合した結果、現行のオーバーレイにコア指示の暗黙置換・欠落は確認されなかった。
+
+| 対象 | 類型 | 棚卸し結果（2026-12-20） | 機械検証・不変条件 |
+| --- | --- | --- | --- |
+| `harness/agy/GEMINI.md`（`~/.gemini/GEMINI.md` → `harness/agy/GEMINI.md` の symlink） | mirror | `HARNESS_INVARIANTS` 10 マーカーを全保持、20 参照リンク有効、固有節（§1〜§8）を分離（検証ループ詳細・OKF 等は `references/` 参照＋レビュー対象）。core との二重管理コストあり | `bin/check-routes.rs`（CI、双方向 10 マーカー＋リンク）＋ `bin/check.rs`（ローカル、正本↔home 一致） |
+| `harness/opencode/agents.json` | field-replace | `agents/*.md` 8 体と 1:1 対応。`model` / `fallbackModels` と `accessPermissions` のみ上書き（本文・`access` の置換なし、`read-only` の `edit` / `shell` / `subagent` および `tests-only` の `shell` / `subagent` の `resource: "*"` deny 維持） | `bin/check-routes.rs`（CI、fail-closed）で許可キー・1:1 対応・frontmatter 整合・`read-only` / `tests-only` 権限不変条件を検査 |
+| `~/.config/opencode/opencode.jsonc`（MCP ブロック＋非 MCP フィールド） | field-replace / 混在 | `mcp` ブロックは `mcp.json` 正本から管理。`instructions` / `model` / プラグイン等の非 MCP フィールドは opencode 側で保持 | `bin/mcp-sync.rs --check` で `mcp` ブロック一致を検査（非 MCP フィールドは `--apply` 時も保持） |
+| `~/.config/opencode/AGENTS.md`（=`grobalOpencodeSettings/AGENTS.md`） | reference | 冒頭で `~/.agents/AGENTS.md` 参照を明記。opencode 固有（TODO・サブエージェント起動条件・MCP Code Mode）のみ追記し、コアの置換なし | `bin/check.rs` で `~/.agents/AGENTS.md` 参照を検査 |
+| DSH ルート `cordis.patch.yml`（`~/.dsh/`・`~/.dsh-agentrouter/`） | 混在 | 先頭の生成ブロック（`agent-presets.patch.yml`）の後ろに手動管理の追記を持つ構成（ローカル実環境のドリフト有無は `--check-dsh` で別途監視） | `bin/agents-sync.rs --check-dsh` で生成先頭一致（末尾の手動追記保持）を検査 |
+| DSH プロファイル配下 `cordis.patch.yml`（`dsh-config` 管理対象含む） | 混在 | プロファイルごとの MCP 定義（`serverName:`）とプラグイン設定を保持 | `bin/mcp-sync.rs --check-dsh` で MCP 定義一致、`dsh-config` 側の `tools/check-config.sh` で構成検証 |
+| `dsh-config`（`AGENTS.md` / `instructions/`） | reference / snapshot | プロジェクト `AGENTS.md` は `~/.agents/AGENTS.md` 参照＋固有差分のみ。`instructions/` は復元用控えと明記 | `dsh-config` 側の `tools/check-config.sh` / `tools/export-instructions.sh`（既定 dry-run） |
 
 ### 非採用範囲
 
-Warp ランタイム、`warp/...` 依存、`latest` への自動追従、実行時の動的な指示マージ、
-新規外部依存の追加。
+以下は明示的に非採用とし、本リポジトリおよび関連ハーネス設定へ持ち込まない。
+
+- Warp ランタイムおよび `warp/...` パッケージ・スキーマへの依存
+- `latest` タグ・浮動バージョンへの自動追従
+- 実行時の動的な指示マージや常駐同期デーモン（永続 hold state DB・3-way 自動マージを含む）
+- 既存安全ゲートを弱める方向の `gateOverrides`
+- 検査・同期ツールへの新規外部依存の追加（CI 検証は標準ライブラリのみの Rust で完結させる）

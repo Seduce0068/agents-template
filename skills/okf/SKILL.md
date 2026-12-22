@@ -1,6 +1,6 @@
 ---
 name: okf
-description: Generate, validate, and convert Open Knowledge Format (OKF) frontmatter and documents. Use when creating RFC 3339-compliant metadata, markdownlint-compliant documents, or when the user mentions OKF, Open Knowledge Format, frontmatter generation, or RFC 3339 timestamps.
+description: Generate, validate, and convert Open Knowledge Format (OKF) frontmatter and documents. Use when creating RFC 3339-compliant metadata, markdownlint-compliant documents, when outputting ANY handoff or meat prompt for another harness (DSH / agy / opencode, including PR review/merge/sync), or when the user mentions OKF, Open Knowledge Format, frontmatter generation, or RFC 3339 timestamps.
 ---
 
 # Open Knowledge Format (OKF) Skill
@@ -118,7 +118,7 @@ Output documents MUST pass these rules:
 | MD041 | First heading in body must be `##` |
 | MD022 | Blank lines around headings |
 | MD032 | Blank lines around lists |
-| MD031 | Fenced code blocks |
+| MD031 | Fenced code blocks (use 4+ backticks or `~~~` when wrapping inner ```` ``` ```` fences) |
 | MD040 | Code blocks must have language |
 
 ### Heading Structure
@@ -300,3 +300,4 @@ $ rust-script scripts/okf_validate.rs doc.md
 | `tags: ["API Spec", "Auth"]` | `tags: ["api-spec", "auth"]` |
 | `# Title` in body | `## Title` as first body heading |
 | No blank line after frontmatter | Blank line after `---` |
+| Outer ```` ``` ```` wrapping inner ```` ``` ```` fences | Outer 4+ backticks (````` ````markdown `````) or `~~~markdown` |
