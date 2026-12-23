@@ -17,47 +17,13 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
       - name: Verify Author-Harness metadata in PR body
         env:
           PR_BODY: ${{ github.event.pull_request.body }}
-        run: |
-          python3 - << 'PY'
-          import os, re, sys
-
-          body = os.environ.get("PR_BODY", "")
-          allowed = ["dsh", "agy", "opencode", "gemini", "human", "bot", "claude"]
-          allowed_set = set(allowed)
-          allowed_str = "|".join(allowed)
-
-          raw_lines = [
-              line.strip()
-              for line in body.splitlines()
-              if re.match(r"(?i)^(?:[-*]\s+)?(?:\*\*)?Author-Harness(?:\*\*)?\s*:", line.strip())
-          ]
-          if not raw_lines:
-              print(
-                  f"::error::PR body must include a standalone line 'Author-Harness: <{allowed_str}>' "
-                  "(no backticks, bullets, bold, or parenthetical suffixes; put model/env in Author-Model / Author-Env)."
-              )
-              sys.exit(1)
-
-          strict_re = re.compile(r"(?i)^Author-Harness:\s*([a-z0-9_-]+)\s*$")
-          parsed = []
-          for line in raw_lines:
-              m = strict_re.match(line)
-              if not m or m.group(1).lower() not in allowed_set:
-                  print(
-                      f"::error::Invalid Author-Harness declaration: '{line}'. "
-                      f"Use exact canonical token 'Author-Harness: <{allowed_str}>' "
-                      "(no aliases like gemini-task/antigravity, no backticks/bullets/parentheticals)."
-                  )
-                  sys.exit(1)
-              parsed.append(m.group(1).lower())
-
-          unique = set(parsed)
-          if len(unique) > 1:
-              print(f"::error::Conflicting Author-Harness declarations found: {sorted(unique)}")
-              sys.exit(1)
-
-          print(f"Verified Author-Harness: {parsed[0]}")
-          PY
+        run: >-
+          rustc --edition 2024 .github/scripts/check-pr-harness.rs -o "${RUNNER_TEMP}/check-pr-harness" &&
+          "${RUNNER_TEMP}/check-pr-harness"
