@@ -306,9 +306,6 @@ check_all_links() {
 
 check_track_b() {
   local local_md="$AGENTS_HOME/AGENTS.local.md"
-  local agents_md="$AGENTS_HOME/AGENTS.md"
-  local copy_local_cmd="cp \"$AGENTS_HOME/examples/starter/AGENTS.local.example.md\" \"$AGENTS_HOME/AGENTS.local.md\""
-
   if [[ -f "$local_md" ]]; then
     add_check \
       "track_b" \
@@ -318,28 +315,6 @@ check_track_b() {
       "$local_md" \
       "個人差分ファイルあり" \
       ""
-
-    local placeholder_hits=0
-    placeholder_hits="$(grep -Ec '<YOUR_GITHUB_USER_OR_ORG>|<例:|<owner>' "$local_md" 2>/dev/null || true)"
-    if [[ "${placeholder_hits:-0}" -gt 0 ]]; then
-      add_check \
-        "track_b" \
-        "AGENTS.local.md placeholders" \
-        "warn" \
-        "placeholders_remaining" \
-        "$local_md" \
-        "未置換のテンプレートプレースホルダを ${placeholder_hits} 行検出しました" \
-        "grep -En '<YOUR_GITHUB_USER_OR_ORG>|<例:|<owner>' \"$local_md\""
-    else
-      add_check \
-        "track_b" \
-        "AGENTS.local.md placeholders" \
-        "ok" \
-        "clean" \
-        "$local_md" \
-        "未置換プレースホルダなし" \
-        ""
-    fi
   else
     add_check \
       "track_b" \
@@ -348,22 +323,7 @@ check_track_b() {
       "missing" \
       "$local_md" \
       "未作成（任意・個人差分を分離する場合に作成）" \
-      "$copy_local_cmd"
-
-    if [[ -f "$agents_md" && -r "$agents_md" ]]; then
-      local author_example_hits=0
-      author_example_hits="$(grep -Ec 'Seduce0068/workflows|<private-notes-repo>' "$agents_md" 2>/dev/null || true)"
-      if [[ "${author_example_hits:-0}" -gt 0 ]]; then
-        add_check \
-          "track_b" \
-          "template examples" \
-          "warn" \
-          "author_examples_unoverridden" \
-          "$agents_md" \
-          "AGENTS.md に作者環境の例示 (${author_example_hits} 行) があり AGENTS.local.md が未作成です" \
-          "$copy_local_cmd"
-      fi
-    fi
+      "cp \"$AGENTS_HOME/examples/starter/AGENTS.local.example.md\" \"$AGENTS_HOME/AGENTS.local.md\""
   fi
 
   local hooks_install_cmd="bash \"$AGENTS_HOME/git-hooks/install.sh\" \"$AGENTS_HOME\""

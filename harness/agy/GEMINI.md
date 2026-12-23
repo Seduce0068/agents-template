@@ -44,6 +44,7 @@
 | ツール・MCP・スキルの試用/本導入/アーカイブ | `references/tool-lifecycle.md` |
 | 現行スキル外の専門作業・退避スキル復活 | `archive/skills/index.md`（1 回検索し必要時のみ復活提案） |
 | NotebookLM 投入・共有前 | `references/notebooklm-policy.md` |
+| 参照文書の一覧・候補絞り込み（先読み索引） | `references/index.md` |
 
 ## 0. 言語（最優先）
 
@@ -167,6 +168,8 @@
 - 疑わしい箇所（機微情報・実値混入等）は確認事項にせずファイル全文を読んで実測判断。
 - `policy-guard` が止める操作（`git reset --hard`・force push・`/tmp` 外削除・外部公開）は、
   ツール呼出**直前のチャット発話**に「何をするか・対象・根拠」を日本語 3 行以内で出力してから呼ぶ。
+- `/tmp/` 配下の削除でも変数展開・コマンド置換（`for d in ...; do rm -rf -- "$d"; done` 等）を含む `rm -rf` は
+  `policy-guard` が拒否するため、リテラルパスを直接指定する（例: `rm -rf -- /tmp/foo /tmp/bar`）。
 
 ## 15. Rust
 

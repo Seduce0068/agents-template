@@ -22,6 +22,7 @@
 | スキル | 著作権表示 | SPDX ライセンス | ライセンスファイル |
 | :--- | :--- | :--- | :--- |
 | `gemini-api-dev` | Copyright Google LLC (`google-gemini/gemini-skills` `f4f25e3`) | Apache-2.0 | `skills/gemini-api-dev/LICENSE` |
+| `graphify` | Copyright 2026 Safi Shamsi and the Graphify contributors (`Graphify-Labs/graphify` `v0.9.132`) | Apache-2.0 (MIT portions retained) | `skills/graphify/LICENSE`, `skills/graphify/NOTICE`, `skills/graphify/LICENSE-MIT` |
 | `imogui` | Copyright (c) 2026 MaryCache | MIT | `skills/imogui/LICENSE` |
 | `imozuru` | Copyright (c) 2026 MaryCache | MIT | `skills/imozuru/LICENSE` |
 | `tear` | Copyright (c) 2026 Anomaly | MIT | `skills/tear/LICENSE` |

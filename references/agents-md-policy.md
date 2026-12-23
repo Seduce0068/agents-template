@@ -242,8 +242,7 @@ core が 12,000 トークン（日本語で約 10,000 文字）を超えたら�
 ## コア指示とオーバーレイの契約（上書き / 追記スロット）
 
 `agents`（SSOT）と各ハーネスの設定ファイルの間で、何を置き換えてよく、何を必ず保持するかを定める。
-背景は [agents#58](https://github.com/<owner>/agents-template/issues/58)
-（Warp Factory Components / Open Factory Spec v0.2.0 監査からの応用）。
+背景は [agents#58](https://github.com/<owner>/agents-template/issues/58)（Warp Factory Components / Open Factory Spec v0.2.0 監査からの応用）。
 ツール本体・Warp ランタイム・`warp/...` 依存は採用しない。
 
 ### 用語
