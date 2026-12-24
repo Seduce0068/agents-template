@@ -337,6 +337,24 @@ fn dsh_server_names(patch: &Path) -> Result<Vec<String>, String> {
     Ok(out)
 }
 
+fn dsh_expected_name(server: &Server, profile: &str) -> Option<String> {
+    let v = server.dsh.as_ref()?;
+    let scoped = v
+        .get("profiles")
+        .and_then(|p| p.as_array())
+        .map(|a| a.iter().any(|x| x.as_str() == Some(profile)))
+        .unwrap_or(true);
+    if !scoped {
+        return None;
+    }
+    Some(
+        v.get("serverName")
+            .and_then(|x| x.as_str())
+            .map(str::to_string)
+            .unwrap_or_else(|| server.name.clone()),
+    )
+}
+
 fn check_dsh(servers: &[Server], profiles: &[(&str, PathBuf)]) -> Result<usize, String> {
     let mut problems = 0usize;
     for (profile, path) in profiles {
@@ -346,22 +364,8 @@ fn check_dsh(servers: &[Server], profiles: &[(&str, PathBuf)]) -> Result<usize, 
         }
         let found = dsh_server_names(path)?;
         for s in servers {
-            let expected = match &s.dsh {
-                Some(v) => {
-                    let scoped = v
-                        .get("profiles")
-                        .and_then(|p| p.as_array())
-                        .map(|a| a.iter().any(|x| x.as_str() == Some(profile)))
-                        .unwrap_or(true);
-                    if !scoped {
-                        continue;
-                    }
-                    v.get("serverName")
-                        .and_then(|x| x.as_str())
-                        .map(str::to_string)
-                        .unwrap_or_else(|| s.name.clone())
-                }
-                None => continue,
+            let Some(expected) = dsh_expected_name(s, profile) else {
+                continue;
             };
             if !found.contains(&expected) {
                 println!("diff: {profile} に DSH サーバ {expected} がありません（正本: {}）", s.name);
@@ -369,13 +373,9 @@ fn check_dsh(servers: &[Server], profiles: &[(&str, PathBuf)]) -> Result<usize, 
             }
         }
         for name in &found {
-            let known = servers.iter().any(|s| {
-                s.dsh
-                    .as_ref()
-                    .and_then(|v| v.get("serverName").and_then(|x| x.as_str()))
-                    .map(|x| x == name)
-                    .unwrap_or(false)
-            });
+            let known = servers
+                .iter()
+                .any(|s| dsh_expected_name(s, profile).as_deref() == Some(name.as_str()));
             if !known {
                 println!("diff: {profile} に {name} がありますが正本（mcp.json）にありません");
                 problems += 1;
@@ -598,6 +598,45 @@ mod tests {
         assert!(!text.contains("sk-live-value"));
         assert_eq!(masked["url"], "https://example.invalid/mcp");
         assert_eq!(masked["headers"]["Authorization"], "<redacted>");
+    }
+
+    #[test]
+    fn check_dsh_uses_default_server_name_and_profile_scope() {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let dir = std::env::temp_dir().join(format!("mcp-sync-dsh-{}-{nanos}", std::process::id()));
+        fs::create_dir_all(&dir).expect("create temp dir");
+        let profile = dir.join("cordis.patch.yml");
+        fs::write(
+            &profile,
+            "        serverName: alpha\n        serverName: alias-gamma\n        serverName: extra\n",
+        )
+        .expect("write profile");
+        let make = |name: &str, dsh: serde_json::Value| Server {
+            name: name.to_string(),
+            description: String::new(),
+            comment: None,
+            enabled: true,
+            opencode: None,
+            opencode_unsupported: None,
+            dsh: Some(dsh),
+            dsh_unsupported: None,
+            redact: Vec::new(),
+        };
+        let servers = vec![
+            make("alpha", serde_json::json!({ "profiles": ["web"] })),
+            make(
+                "gamma",
+                serde_json::json!({ "profiles": ["web"], "serverName": "alias-gamma" }),
+            ),
+            make("beta", serde_json::json!({ "profiles": ["other"] })),
+        ];
+        let problems = check_dsh(&servers, &[("web", profile.clone())]).expect("check_dsh");
+        let _ = fs::remove_file(&profile);
+        let _ = fs::remove_dir_all(&dir);
+        assert_eq!(problems, 1);
     }
 }
 
