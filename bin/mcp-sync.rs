@@ -249,12 +249,14 @@ fn mask_secrets(s: &str) -> String {
     out
 }
 
-/// 差分表示用に header の値をすべて伏せる（`Bearer` 以外の認証方式も漏らさない）。
-fn mask_header_values(v: &serde_json::Value) -> serde_json::Value {
+/// 差分表示用に header / environment の値をすべて伏せる（`Bearer` 以外の認証方式も漏らさない）。
+fn mask_credential_values(v: &serde_json::Value) -> serde_json::Value {
     let mut copy = v.clone();
-    if let Some(headers) = copy.get_mut("headers").and_then(|h| h.as_object_mut()) {
-        for value in headers.values_mut() {
-            *value = serde_json::Value::String("<redacted>".to_string());
+    for key in ["headers", "environment"] {
+        if let Some(values) = copy.get_mut(key).and_then(|h| h.as_object_mut()) {
+            for value in values.values_mut() {
+                *value = serde_json::Value::String("<redacted>".to_string());
+            }
         }
     }
     copy
@@ -281,10 +283,10 @@ fn check_opencode(servers: &[Server], jsonc_path: &Path) -> Result<usize, String
                 if want != got {
                     println!("diff: {} の定義が正本と一致しません", s.name);
                     let w = mask_secrets(
-                        &serde_json::to_string(&mask_header_values(&want)).unwrap_or_default(),
+                        &serde_json::to_string(&mask_credential_values(&want)).unwrap_or_default(),
                     );
                     let g = mask_secrets(
-                        &serde_json::to_string(&mask_header_values(&got)).unwrap_or_default(),
+                        &serde_json::to_string(&mask_credential_values(&got)).unwrap_or_default(),
                     );
                     println!("  expected: {}", truncate(&w, 300));
                     println!("  actual  : {}", truncate(&g, 300));
@@ -587,17 +589,32 @@ mod tests {
     use super::*;
 
     #[test]
-    fn mask_header_values_hides_every_header_value() {
+    fn mask_credential_values_hides_every_header_value() {
         let value = serde_json::json!({
             "url": "https://example.invalid/mcp",
             "headers": { "Authorization": "Basic dXNlcjpwYXNz", "X-Api-Key": "sk-live-value" }
         });
-        let masked = mask_header_values(&value);
+        let masked = mask_credential_values(&value);
         let text = masked.to_string();
         assert!(!text.contains("dXNlcjpwYXNz"));
         assert!(!text.contains("sk-live-value"));
         assert_eq!(masked["url"], "https://example.invalid/mcp");
         assert_eq!(masked["headers"]["Authorization"], "<redacted>");
+    }
+
+    #[test]
+    fn mask_credential_values_hides_environment_values() {
+        let value = serde_json::json!({
+            "type": "local",
+            "command": ["node", "server.js"],
+            "environment": { "API_TOKEN": "tok-live-value", "MODE": "fast" }
+        });
+        let masked = mask_credential_values(&value);
+        let text = masked.to_string();
+        assert!(!text.contains("tok-live-value"));
+        assert_eq!(masked["environment"]["API_TOKEN"], "<redacted>");
+        assert_eq!(masked["environment"]["MODE"], "<redacted>");
+        assert_eq!(masked["command"][0], "node");
     }
 }
 
