@@ -558,8 +558,48 @@ fn apply_opencode(_servers: &[Server], jsonc_path: &Path) -> Result<bool, String
     // 置換前に構文検証（素の JSON として解釈できるか）
     serde_json::from_str::<serde_json::Value>(&strip_jsonc(&updated))
         .map_err(|e| format!("生成した JSONC が不正なため書き込みを中止: {e}"))?;
-    fs::write(jsonc_path, updated).map_err(|e| format!("{}: {e}", jsonc_path.display()))?;
+    write_atomic(jsonc_path, &updated)?;
     Ok(true)
+}
+
+fn write_atomic(path: &Path, content: &str) -> Result<(), String> {
+    let parent = path.parent().unwrap_or_else(|| Path::new("."));
+    let pid = std::process::id();
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    for attempt in 0..10 {
+        let tmp = parent.join(format!(".mcp-sync-{pid}-{nanos}-{attempt}.tmp"));
+        let mut file = match fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&tmp)
+        {
+            Ok(file) => file,
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(format!("{}: {e}", tmp.display())),
+        };
+        let written = (|| -> std::io::Result<()> {
+            use std::io::Write;
+            file.write_all(content.as_bytes())?;
+            file.sync_all()?;
+            if let Ok(meta) = fs::metadata(path) {
+                fs::set_permissions(&tmp, meta.permissions())?;
+            }
+            Ok(())
+        })();
+        if let Err(e) = written {
+            let _ = fs::remove_file(&tmp);
+            return Err(format!("{}: {e}", path.display()));
+        }
+        if let Err(e) = fs::rename(&tmp, path) {
+            let _ = fs::remove_file(&tmp);
+            return Err(format!("{}: {e}", path.display()));
+        }
+        return Ok(());
+    }
+    Err(format!("{}: 一時ファイルを作成できません", path.display()))
 }
 
 fn truncate(s: &str, n: usize) -> String {
@@ -615,6 +655,31 @@ mod tests {
         assert_eq!(masked["environment"]["API_TOKEN"], "<redacted>");
         assert_eq!(masked["environment"]["MODE"], "<redacted>");
         assert_eq!(masked["command"][0], "node");
+    }
+
+    #[test]
+    fn write_atomic_replaces_target_and_leaves_no_temp_file() {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let dir =
+            std::env::temp_dir().join(format!("mcp-sync-atomic-{}-{nanos}", std::process::id()));
+        fs::create_dir_all(&dir).expect("create temp dir");
+        let target = dir.join("opencode.jsonc");
+        fs::write(&target, "old").expect("write old");
+        write_atomic(&target, "new content").expect("write_atomic");
+        assert_eq!(fs::read_to_string(&target).expect("read"), "new content");
+        let leftovers: Vec<_> = fs::read_dir(&dir)
+            .expect("read dir")
+            .filter_map(|e| e.ok())
+            .filter(|e| e.file_name().to_string_lossy().ends_with(".tmp"))
+            .collect();
+        assert!(
+            leftovers.is_empty(),
+            "temp files left behind: {leftovers:?}"
+        );
+        let _ = fs::remove_dir_all(&dir);
     }
 }
 
