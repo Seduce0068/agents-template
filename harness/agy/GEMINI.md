@@ -44,6 +44,7 @@
 | ツール・MCP・スキルの試用/本導入/アーカイブ | `references/tool-lifecycle.md` |
 | 現行スキル外の専門作業・退避スキル復活 | `archive/skills/index.md`（1 回検索し必要時のみ復活提案） |
 | NotebookLM 投入・共有前 | `references/notebooklm-policy.md` |
+| 参照文書の一覧・候補絞り込み（先読み索引） | `references/index.md` |
 
 ## 0. 言語（最優先）
 
@@ -119,9 +120,10 @@
   `agy` は独立探索・並列読取・レビューを `~/.local/bin/worker-dispatch` へ自動委譲。
 - **判断委任と制約**: 高度判断は `agy`（設計・分解は Gemini 第一候補）へ投げ人間確認なしで反映
   （破壊・秘密・契約/法務・金銭のみ要確認、実測反証時は実測優先）。**`agy -p` 単発呼出は人間対話・明示指定・
-  Gemini Task が必要と判断した場合に許可**（通常は `--model gemini-4-neon-medium`、切り札は Claude 系
-  `~/.gemini/bin/agy -p "<prompt>" --model claude-opus-5-5-high` / `claude-sonnet-5-5-*`）。headless DSH からの
-  自動委譲および並列バーストは禁止（通常のクロスハーネスは Gemini Task ↔ DSH / opencode で完結）。ChatGPT 等の
+  Gemini Task からの承認不要な積極委譲/相談・Gemini Task 起点の DSH 委譲中に DSH が必要と判断した単発相談に許可**
+  （通常 `--model gemini-4-neon-medium`、難解課題・重要レビューは Claude 系
+  `~/.gemini/bin/agy -p "<prompt>" --model claude-opus-5-5-high` / `claude-sonnet-5-5-*` も積極投入）。
+  並列バースト・再帰委譲・秘密/破壊相談・cron 等の自律委譲は禁止（429 時は DSH 継続）。ChatGPT 等の
   構成外ハーネスは指摘収集用（実コード突合入力）のみで承認・分離対象外。`subagent_claude_code` / `subagent_codex` は
   課金必須で不可、GPT 経路なし。メインは DSH（web）、opencode は補助（OAuth 抽出・raw proxy・アカウント共有・非 HITL 自動化禁止）。
 - **長時間待機禁止（2026-12-15 実測）**: DSH web の `wait_agent` / `job_output(wait)` はホスト再起動
@@ -167,6 +169,8 @@
 - 疑わしい箇所（機微情報・実値混入等）は確認事項にせずファイル全文を読んで実測判断。
 - `policy-guard` が止める操作（`git reset --hard`・force push・`/tmp` 外削除・外部公開）は、
   ツール呼出**直前のチャット発話**に「何をするか・対象・根拠」を日本語 3 行以内で出力してから呼ぶ。
+- `/tmp/` 配下の削除でも変数展開・コマンド置換（`for d in ...; do rm -rf -- "$d"; done` 等）を含む `rm -rf` は
+  `policy-guard` が拒否するため、リテラルパスを直接指定する（例: `rm -rf -- /tmp/foo /tmp/bar`）。
 
 ## 15. Rust
 
@@ -181,7 +185,7 @@
 - 低頻度 MCP は `mcpfs` マウント。冒頭で `memory` MCP と PC Hub（`hub.get_state` / `hub.memory_search`）参照
   （秘密・Tier 2 不可）。`memory` MCP 更新時は `memory-mcp-meta` の `last_updated`（RFC 3339）を同時更新。
   台帳は `~/.dsh/tool-catalog.md`。
-- **知見・失敗記録の 2 系統正本**: 汎用知見・設計判断は `Policy_discussion_casualconversation`（`notes/`・`adr/`、
+- **知見・失敗記録の 2 系統正本**: 汎用知見・設計判断は `public-notes`（`notes/`・`adr/`、
   実ドメイン/IP/秘密なし）、実機ランブックは Private `agent-hub/memory/`（`hub.memory_search` 直結）へ保存し、
   再現性ある失敗も `事象 → 根本原因 → 回避策・判断` で圧縮蓄積。NotebookLM はクラウド扱いで `~/references` と区別。
 - **ADR 自動想起**: 方針転換・主要依存/ランナー変更・CI ガード変更・公開/認証境界変更時は、

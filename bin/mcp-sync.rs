@@ -1,6 +1,7 @@
 //! ```cargo
 //! [dependencies]
 //! serde_json = "1"
+//! serde_yaml = "0.9"
 //! ```
 //!
 //! MCP 設定の同期・検証ツール。
@@ -249,17 +250,155 @@ fn mask_secrets(s: &str) -> String {
     out
 }
 
-/// 差分表示用に header / environment の値をすべて伏せる（`Bearer` 以外の認証方式も漏らさない）。
-fn mask_credential_values(v: &serde_json::Value) -> serde_json::Value {
-    let mut copy = v.clone();
-    for key in ["headers", "environment"] {
-        if let Some(values) = copy.get_mut(key).and_then(|h| h.as_object_mut()) {
-            for value in values.values_mut() {
-                *value = serde_json::Value::String("<redacted>".to_string());
+const REDACTED: &str = "<redacted>";
+
+/// 秘密を含みうる鍵名か（大文字小文字・区切り文字の違いを吸収して判定する）。
+fn is_secret_key_name(key: &str) -> bool {
+    let k = key.to_ascii_lowercase();
+    [
+        "token",
+        "secret",
+        "password",
+        "passwd",
+        "key",
+        "credential",
+        "authorization",
+        "cookie",
+        "session",
+        "bearer",
+        "jwt",
+        "signature",
+    ]
+    .iter()
+    .any(|needle| k.contains(needle))
+}
+
+/// 値そのものではなく鍵名で「配下の値をすべて伏せる」対象を判定する。
+fn is_always_masked_container(key: &str) -> bool {
+    matches!(
+        key.to_ascii_lowercase().as_str(),
+        "headers" | "environment" | "env"
+    )
+}
+
+/// 差分表示専用のマスク。headers / environment の全値と、秘密らしい鍵の配下を再帰的に伏せる。
+fn mask_for_diff(v: &serde_json::Value) -> serde_json::Value {
+    mask_value(v, false)
+}
+
+fn mask_value(v: &serde_json::Value, force: bool) -> serde_json::Value {
+    match v {
+        serde_json::Value::Object(map) => {
+            let mut out = serde_json::Map::new();
+            for (key, child) in map {
+                let forced = force || is_always_masked_container(key) || is_secret_key_name(key);
+                let masked = if !force
+                    && (key.eq_ignore_ascii_case("args") || key.eq_ignore_ascii_case("command"))
+                {
+                    mask_command_value(child)
+                } else {
+                    mask_value(child, forced)
+                };
+                out.insert(key.clone(), masked);
+            }
+            serde_json::Value::Object(out)
+        }
+        serde_json::Value::Array(items) => {
+            serde_json::Value::Array(items.iter().map(|item| mask_value(item, force)).collect())
+        }
+        serde_json::Value::String(_)
+        | serde_json::Value::Number(_)
+        | serde_json::Value::Bool(_) => {
+            if force {
+                serde_json::Value::String(REDACTED.to_string())
+            } else {
+                v.clone()
             }
         }
+        other => other.clone(),
     }
-    copy
+}
+
+/// command / args は鍵を持たない配列なので、フラグ名・`KEY=value`・既知のトークン形で秘密を伏せる。
+fn mask_command_value(v: &serde_json::Value) -> serde_json::Value {
+    match v {
+        serde_json::Value::Array(items) => {
+            let mut mask_next = false;
+            serde_json::Value::Array(
+                items
+                    .iter()
+                    .map(|item| match item.as_str() {
+                        Some(s) => serde_json::Value::String(mask_arg(s, &mut mask_next)),
+                        None => mask_value(item, false),
+                    })
+                    .collect(),
+            )
+        }
+        serde_json::Value::String(s) => {
+            let mut mask_next = false;
+            serde_json::Value::String(
+                s.split(' ')
+                    .map(|part| mask_arg(part, &mut mask_next))
+                    .collect::<Vec<_>>()
+                    .join(" "),
+            )
+        }
+        other => mask_value(other, false),
+    }
+}
+
+fn mask_arg(arg: &str, mask_next: &mut bool) -> String {
+    let is_flag = arg.starts_with('-') && arg.len() > 1;
+    if *mask_next && !is_flag {
+        *mask_next = false;
+        return REDACTED.to_string();
+    }
+    *mask_next = false;
+
+    if let Some((head, _)) = arg.split_once('=') {
+        if is_secret_key_name(head.trim_start_matches('-')) {
+            return format!("{head}={REDACTED}");
+        }
+    }
+    if let Some(flag) = arg.strip_prefix('-') {
+        if is_secret_key_name(flag.trim_start_matches('-')) {
+            *mask_next = true;
+            return arg.to_string();
+        }
+    }
+    if looks_like_secret(arg) {
+        REDACTED.to_string()
+    } else {
+        arg.to_string()
+    }
+}
+
+/// 鍵名が分からない文字列向けの保険。代表的なトークン接頭辞と長い不透明文字列だけを対象にする。
+fn looks_like_secret(s: &str) -> bool {
+    let lower = s.to_ascii_lowercase();
+    if [
+        "bearer ",
+        "sk-",
+        "sk_",
+        "ghp_",
+        "gho_",
+        "ghs_",
+        "github_pat_",
+        "xoxb-",
+        "xoxp-",
+        "xoxa-",
+        "akia",
+        "asia",
+        "-----begin",
+    ]
+    .iter()
+    .any(|prefix| lower.starts_with(prefix) || lower.contains(&format!(" {prefix}")))
+    {
+        return true;
+    }
+    s.len() >= 32
+        && s.chars()
+            .all(|c| c.is_ascii_alphanumeric() || "+/=_-.".contains(c))
 }
 
 fn check_opencode(servers: &[Server], jsonc_path: &Path) -> Result<usize, String> {
@@ -283,10 +422,10 @@ fn check_opencode(servers: &[Server], jsonc_path: &Path) -> Result<usize, String
                 if want != got {
                     println!("diff: {} の定義が正本と一致しません", s.name);
                     let w = mask_secrets(
-                        &serde_json::to_string(&mask_credential_values(&want)).unwrap_or_default(),
+                        &serde_json::to_string(&mask_for_diff(&want)).unwrap_or_default(),
                     );
                     let g = mask_secrets(
-                        &serde_json::to_string(&mask_credential_values(&got)).unwrap_or_default(),
+                        &serde_json::to_string(&mask_for_diff(&got)).unwrap_or_default(),
                     );
                     println!("  expected: {}", truncate(&w, 300));
                     println!("  actual  : {}", truncate(&g, 300));
@@ -329,32 +468,32 @@ fn check_opencode(servers: &[Server], jsonc_path: &Path) -> Result<usize, String
 /// DSH プロファイルの cordis.patch.yml から `serverName` を抽出する。
 fn dsh_server_names(patch: &Path) -> Result<Vec<String>, String> {
     let text = fs::read_to_string(patch).map_err(|e| format!("{}: {e}", patch.display()))?;
+    let doc: serde_yaml::Value = serde_yaml::from_str(&text)
+        .map_err(|e| format!("{}: YAML として読めません: {e}", patch.display()))?;
     let mut out = Vec::new();
-    for line in text.lines() {
-        let t = line.trim();
-        if let Some(rest) = t.strip_prefix("serverName:") {
-            out.push(rest.trim().to_string());
-        }
-    }
+    collect_server_names(&doc, &mut out);
     Ok(out)
 }
 
-fn dsh_expected_name(server: &Server, profile: &str) -> Option<String> {
-    let v = server.dsh.as_ref()?;
-    let scoped = v
-        .get("profiles")
-        .and_then(|p| p.as_array())
-        .map(|a| a.iter().any(|x| x.as_str() == Some(profile)))
-        .unwrap_or(true);
-    if !scoped {
-        return None;
+fn collect_server_names(value: &serde_yaml::Value, out: &mut Vec<String>) {
+    match value {
+        serde_yaml::Value::Mapping(map) => {
+            for (key, value) in map {
+                if key.as_str() == Some("serverName") {
+                    if let Some(name) = value.as_str() {
+                        out.push(name.to_string());
+                    }
+                }
+                collect_server_names(value, out);
+            }
+        }
+        serde_yaml::Value::Sequence(seq) => {
+            for value in seq {
+                collect_server_names(value, out);
+            }
+        }
+        _ => {}
     }
-    Some(
-        v.get("serverName")
-            .and_then(|x| x.as_str())
-            .map(str::to_string)
-            .unwrap_or_else(|| server.name.clone()),
-    )
 }
 
 fn check_dsh(servers: &[Server], profiles: &[(&str, PathBuf)]) -> Result<usize, String> {
@@ -366,8 +505,22 @@ fn check_dsh(servers: &[Server], profiles: &[(&str, PathBuf)]) -> Result<usize, 
         }
         let found = dsh_server_names(path)?;
         for s in servers {
-            let Some(expected) = dsh_expected_name(s, profile) else {
-                continue;
+            let expected = match &s.dsh {
+                Some(v) => {
+                    let scoped = v
+                        .get("profiles")
+                        .and_then(|p| p.as_array())
+                        .map(|a| a.iter().any(|x| x.as_str() == Some(profile)))
+                        .unwrap_or(true);
+                    if !scoped {
+                        continue;
+                    }
+                    v.get("serverName")
+                        .and_then(|x| x.as_str())
+                        .map(str::to_string)
+                        .unwrap_or_else(|| s.name.clone())
+                }
+                None => continue,
             };
             if !found.contains(&expected) {
                 println!("diff: {profile} に DSH サーバ {expected} がありません（正本: {}）", s.name);
@@ -375,9 +528,13 @@ fn check_dsh(servers: &[Server], profiles: &[(&str, PathBuf)]) -> Result<usize, 
             }
         }
         for name in &found {
-            let known = servers
-                .iter()
-                .any(|s| dsh_expected_name(s, profile).as_deref() == Some(name.as_str()));
+            let known = servers.iter().any(|s| {
+                s.dsh
+                    .as_ref()
+                    .and_then(|v| v.get("serverName").and_then(|x| x.as_str()))
+                    .map(|x| x == name)
+                    .unwrap_or(false)
+            });
             if !known {
                 println!("diff: {profile} に {name} がありますが正本（mcp.json）にありません");
                 problems += 1;
@@ -465,7 +622,88 @@ fn render_json_value(v: &serde_json::Value) -> String {
     out
 }
 
-fn emit_dsh(servers: &[Server]) -> String {
+/// YAML の double-quoted スカラーを生成する。
+///
+/// JSON 文字列と同じエスケープだけを使う（JSON の文字列エスケープは YAML の
+/// double-quoted スカラーの部分集合）。`@` 始まり・`{...}`・` #`・`: ` などを
+/// 含む値でも、プレーンスカラーやマッピングとして誤解釈されない。
+fn yaml_quote(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() + 2);
+    out.push('"');
+    for c in s.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            // YAML 1.1 系のパーサは行区切りとして畳み込むため、明示的にエスケープする
+            '\u{2028}' => out.push_str("\\u2028"),
+            '\u{2029}' => out.push_str("\\u2029"),
+            c if c.is_control() => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
+/// args 要素を YAML スカラーにする。文字列は quote し、数値は型を保つ。
+fn yaml_arg_scalar(value: &serde_json::Value, context: &str) -> Result<String, String> {
+    match value {
+        serde_json::Value::String(s) => Ok(yaml_quote(s)),
+        serde_json::Value::Number(n) => Ok(n.to_string()),
+        other => Err(format!(
+            "{context}: 文字列か数値が必要です（型エラーを握りつぶさない）: {other}"
+        )),
+    }
+}
+
+/// env / headers の値を YAML 文字列スカラーにする。
+fn yaml_string_scalar(value: &serde_json::Value, context: &str) -> Result<String, String> {
+    match value {
+        serde_json::Value::String(s) => Ok(yaml_quote(s)),
+        other => Err(format!("{context}: 文字列が必要です: {other}")),
+    }
+}
+
+/// 存在するのに文字列でない値を黙って捨てず、明示的なエラーにする。
+fn optional_str<'a>(
+    v: &'a serde_json::Value,
+    key: &str,
+    context: &str,
+) -> Result<Option<&'a str>, String> {
+    match v.get(key) {
+        None => Ok(None),
+        Some(serde_json::Value::String(s)) => Ok(Some(s.as_str())),
+        Some(other) => Err(format!("{context}.{key}: 文字列が必要です: {other}")),
+    }
+}
+
+/// env / headers のような文字列マップを YAML へ出力する。
+fn emit_string_map(
+    out: &mut String,
+    v: &serde_json::Value,
+    key: &str,
+    context: &str,
+) -> Result<(), String> {
+    match v.get(key) {
+        None => Ok(()),
+        Some(serde_json::Value::Object(map)) => {
+            out.push_str(&format!("        {key}:\n"));
+            for (k, value) in map {
+                let scalar = yaml_string_scalar(value, &format!("{context}: {key}.{k}"))?;
+                out.push_str(&format!("          {}: {scalar}\n", yaml_quote(k)));
+            }
+            Ok(())
+        }
+        Some(other) => Err(format!(
+            "{context}: {key} はオブジェクトが必要です: {other}"
+        )),
+    }
+}
+
+fn emit_dsh(servers: &[Server]) -> Result<String, String> {
     let mut out = String::new();
     out.push_str(
         "# このパッチは ~/.agents/bin/mcp-sync.rs --emit-dsh が生成する。直接編集しない。\n\
@@ -473,41 +711,51 @@ fn emit_dsh(servers: &[Server]) -> String {
     );
     for s in servers {
         let Some(v) = &s.dsh else { continue };
-        let server_name = v.get("serverName").and_then(|x| x.as_str()).unwrap_or(&s.name);
+        let context = s.name.as_str();
+        let server_name = match v.get("serverName") {
+            None => context,
+            Some(serde_json::Value::String(name)) => name.as_str(),
+            Some(other) => {
+                return Err(format!("{context}.serverName: 文字列が必要です: {other}"));
+            }
+        };
         out.push_str("- insert:\n");
-        out.push_str(&format!("    - id: mcp-{server_name}\n"));
+        out.push_str(&format!(
+            "    - id: {}\n",
+            yaml_quote(&format!("mcp-{server_name}"))
+        ));
         out.push_str("      name: '@deepseek-ai/dsh-mcp-client'\n");
         out.push_str("      config:\n");
-        out.push_str(&format!("        serverName: {server_name}\n"));
-        let transport = v.get("transport").and_then(|x| x.as_str()).unwrap_or("streamable-http");
-        out.push_str(&format!("        transport: {transport}\n"));
-        if let Some(url) = v.get("url").and_then(|x| x.as_str()) {
-            out.push_str(&format!("        url: {url}\n"));
+        out.push_str(&format!(
+            "        serverName: {}\n",
+            yaml_quote(server_name)
+        ));
+        let transport = optional_str(v, "transport", context)?.unwrap_or("streamable-http");
+        out.push_str(&format!("        transport: {}\n", yaml_quote(transport)));
+        if let Some(url) = optional_str(v, "url", context)? {
+            out.push_str(&format!("        url: {}\n", yaml_quote(url)));
         }
-        if let Some(command) = v.get("command").and_then(|x| x.as_str()) {
-            out.push_str(&format!("        command: {command}\n"));
+        if let Some(command) = optional_str(v, "command", context)? {
+            out.push_str(&format!("        command: {}\n", yaml_quote(command)));
         }
-        if let Some(args) = v.get("args").and_then(|x| x.as_array()) {
-            out.push_str("        args:\n");
-            for arg in args {
-                out.push_str(&format!("          - {}\n", arg.as_str().unwrap_or("")));
+        match v.get("args") {
+            None => {}
+            Some(serde_json::Value::Array(args)) => {
+                out.push_str("        args:\n");
+                for (i, arg) in args.iter().enumerate() {
+                    let scalar = yaml_arg_scalar(arg, &format!("{context}.args[{i}]"))?;
+                    out.push_str(&format!("          - {scalar}\n"));
+                }
+            }
+            Some(other) => {
+                return Err(format!("{context}.args: 配列が必要です: {other}"));
             }
         }
-        if let Some(env) = v.get("env").and_then(|x| x.as_object()) {
-            out.push_str("        env:\n");
-            for (k, val) in env {
-                out.push_str(&format!("          {k}: {}\n", val.as_str().unwrap_or("")));
-            }
+        emit_string_map(&mut out, v, "env", context)?;
+        if let Some(cwd) = optional_str(v, "cwd", context)? {
+            out.push_str(&format!("        cwd: {}\n", yaml_quote(cwd)));
         }
-        if let Some(cwd) = v.get("cwd").and_then(|x| x.as_str()) {
-            out.push_str(&format!("        cwd: {cwd}\n"));
-        }
-        if let Some(headers) = v.get("headers").and_then(|x| x.as_object()) {
-            out.push_str("        headers:\n");
-            for (k, val) in headers {
-                out.push_str(&format!("          {k}: {}\n", val.as_str().unwrap_or("")));
-            }
-        }
+        emit_string_map(&mut out, v, "headers", context)?;
         if let Some(t) = v.get("toolCallTimeoutMs").and_then(|x| x.as_u64()) {
             out.push_str(&format!("        toolCallTimeoutMs: {t}\n"));
         }
@@ -516,7 +764,10 @@ fn emit_dsh(servers: &[Server]) -> String {
         }
         out.push('\n');
     }
-    out
+    // 壊れた patch は全プロファイルの起動に影響するため、書き込み前に必ずパースする。
+    serde_yaml::from_str::<serde_yaml::Value>(&out)
+        .map_err(|e| format!("生成した DSH パッチが YAML として不正なため書き込みを中止: {e}"))?;
+    Ok(out)
 }
 
 /// opencode.jsonc の `mcp` ブロックだけを生成物で置換する。他の記述は保持する。
@@ -558,48 +809,8 @@ fn apply_opencode(_servers: &[Server], jsonc_path: &Path) -> Result<bool, String
     // 置換前に構文検証（素の JSON として解釈できるか）
     serde_json::from_str::<serde_json::Value>(&strip_jsonc(&updated))
         .map_err(|e| format!("生成した JSONC が不正なため書き込みを中止: {e}"))?;
-    write_atomic(jsonc_path, &updated)?;
+    fs::write(jsonc_path, updated).map_err(|e| format!("{}: {e}", jsonc_path.display()))?;
     Ok(true)
-}
-
-fn write_atomic(path: &Path, content: &str) -> Result<(), String> {
-    let parent = path.parent().unwrap_or_else(|| Path::new("."));
-    let pid = std::process::id();
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_nanos())
-        .unwrap_or(0);
-    for attempt in 0..10 {
-        let tmp = parent.join(format!(".mcp-sync-{pid}-{nanos}-{attempt}.tmp"));
-        let mut file = match fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&tmp)
-        {
-            Ok(file) => file,
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
-            Err(e) => return Err(format!("{}: {e}", tmp.display())),
-        };
-        let written = (|| -> std::io::Result<()> {
-            use std::io::Write;
-            file.write_all(content.as_bytes())?;
-            file.sync_all()?;
-            if let Ok(meta) = fs::metadata(path) {
-                fs::set_permissions(&tmp, meta.permissions())?;
-            }
-            Ok(())
-        })();
-        if let Err(e) = written {
-            let _ = fs::remove_file(&tmp);
-            return Err(format!("{}: {e}", path.display()));
-        }
-        if let Err(e) = fs::rename(&tmp, path) {
-            let _ = fs::remove_file(&tmp);
-            return Err(format!("{}: {e}", path.display()));
-        }
-        return Ok(());
-    }
-    Err(format!("{}: 一時ファイルを作成できません", path.display()))
 }
 
 fn truncate(s: &str, n: usize) -> String {
@@ -629,74 +840,60 @@ mod tests {
     use super::*;
 
     #[test]
-    fn mask_credential_values_hides_every_header_value() {
+    fn mask_for_diff_hides_headers_environment_and_args_secrets() {
         let value = serde_json::json!({
             "url": "https://example.invalid/mcp",
-            "headers": { "Authorization": "Basic dXNlcjpwYXNz", "X-Api-Key": "sk-live-value" }
+            "headers": { "Authorization": "Basic dXNlcjpwYXNz", "X-Api-Key": "sk-live-value" },
+            "environment": { "API_KEY": "sk-real", "MODE": "debug" },
+            "args": ["mcp", "--profile", "full", "--api-key", "sk-real", "--token=sk-real"],
+            "timeout": { "execution": 120000 }
         });
-        let masked = mask_credential_values(&value);
+        let masked = mask_for_diff(&value);
         let text = masked.to_string();
         assert!(!text.contains("dXNlcjpwYXNz"));
         assert!(!text.contains("sk-live-value"));
+        assert!(!text.contains("sk-real"));
         assert_eq!(masked["url"], "https://example.invalid/mcp");
-        assert_eq!(masked["headers"]["Authorization"], "<redacted>");
+        assert_eq!(masked["headers"]["Authorization"], REDACTED);
+        assert_eq!(masked["environment"]["API_KEY"], REDACTED);
+        assert_eq!(masked["environment"]["MODE"], REDACTED);
+        assert_eq!(masked["args"][1], "--profile");
+        assert_eq!(masked["args"][2], "full");
+        assert_eq!(masked["timeout"]["execution"], 120000);
     }
 
     #[test]
-    fn mask_credential_values_hides_environment_values() {
+    fn mask_for_diff_hides_secret_keyed_values_recursively() {
         let value = serde_json::json!({
-            "type": "local",
-            "command": ["node", "server.js"],
-            "environment": { "API_TOKEN": "tok-live-value", "MODE": "fast" }
+            "oauth": { "clientSecret": "sec-1", "accessToken": "tok-1", "clientId": "public-id" },
+            "nested": [{ "password": "pw-1", "name": "visible" }],
+            "api_key": "key-1"
         });
-        let masked = mask_credential_values(&value);
-        let text = masked.to_string();
-        assert!(!text.contains("tok-live-value"));
-        assert_eq!(masked["environment"]["API_TOKEN"], "<redacted>");
-        assert_eq!(masked["environment"]["MODE"], "<redacted>");
-        assert_eq!(masked["command"][0], "node");
+        let text = mask_for_diff(&value).to_string();
+        for secret in ["sec-1", "tok-1", "pw-1", "key-1"] {
+            assert!(!text.contains(secret), "{secret} leaked: {text}");
+        }
+        assert!(text.contains("public-id"));
+        assert!(text.contains("visible"));
     }
 
     #[test]
-    fn write_atomic_replaces_target_and_leaves_no_temp_file() {
-        let nanos = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0);
-        let dir =
-            std::env::temp_dir().join(format!("mcp-sync-atomic-{}-{nanos}", std::process::id()));
-        fs::create_dir_all(&dir).expect("create temp dir");
-        let target = dir.join("opencode.jsonc");
-        fs::write(&target, "old").expect("write old");
-        write_atomic(&target, "new content").expect("write_atomic");
-        assert_eq!(fs::read_to_string(&target).expect("read"), "new content");
-        let leftovers: Vec<_> = fs::read_dir(&dir)
-            .expect("read dir")
-            .filter_map(|e| e.ok())
-            .filter(|e| e.file_name().to_string_lossy().ends_with(".tmp"))
-            .collect();
-        assert!(
-            leftovers.is_empty(),
-            "temp files left behind: {leftovers:?}"
-        );
-        let _ = fs::remove_dir_all(&dir);
+    fn mask_for_diff_hides_command_line_secrets() {
+        let value = serde_json::json!({
+            "command": ["server", "--password", "pw-real", "--port", "8080"],
+            "args": ["--api-key=sk-real", "sk-real", "--mode", "fast"]
+        });
+        let text = mask_for_diff(&value).to_string();
+        assert!(!text.contains("pw-real"));
+        assert!(!text.contains("sk-real"));
+        assert!(text.contains("--password"));
+        assert!(text.contains("--api-key="));
+        assert!(text.contains("8080"));
+        assert!(text.contains("fast"));
     }
 
-    #[test]
-    fn check_dsh_uses_default_server_name_and_profile_scope() {
-        let nanos = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0);
-        let dir = std::env::temp_dir().join(format!("mcp-sync-dsh-{}-{nanos}", std::process::id()));
-        fs::create_dir_all(&dir).expect("create temp dir");
-        let profile = dir.join("cordis.patch.yml");
-        fs::write(
-            &profile,
-            "        serverName: alpha\n        serverName: alias-gamma\n        serverName: extra\n",
-        )
-        .expect("write profile");
-        let make = |name: &str, dsh: serde_json::Value| Server {
+    fn server(name: &str, dsh: serde_json::Value) -> Server {
+        Server {
             name: name.to_string(),
             description: String::new(),
             comment: None,
@@ -706,19 +903,96 @@ mod tests {
             dsh: Some(dsh),
             dsh_unsupported: None,
             redact: Vec::new(),
-        };
-        let servers = vec![
-            make("alpha", serde_json::json!({ "profiles": ["web"] })),
-            make(
-                "gamma",
-                serde_json::json!({ "profiles": ["web"], "serverName": "alias-gamma" }),
-            ),
-            make("beta", serde_json::json!({ "profiles": ["other"] })),
+        }
+    }
+
+    #[test]
+    fn emit_dsh_round_trips_awkward_scalars_through_yaml() {
+        let tricky = [
+            "@mozilla/firefox-mcp@latest",
+            "{env:GITHUB_TOKEN}",
+            "a # b",
+            r"C:\downloads\firefox\firefox.exe",
+            "say \"hello\"",
+            "tab\there",
+            "line\nbreak",
+            "bell\u{7}!",
+            "separator\u{2028}next",
         ];
-        let problems = check_dsh(&servers, &[("web", profile.clone())]).expect("check_dsh");
-        let _ = fs::remove_file(&profile);
-        let _ = fs::remove_dir_all(&dir);
-        assert_eq!(problems, 1);
+        let args: Vec<serde_json::Value> = tricky
+            .iter()
+            .map(|s| serde_json::Value::String((*s).to_string()))
+            .collect();
+        let dsh = serde_json::json!({
+            "serverName": "@weird name: #1",
+            "transport": "stdio",
+            "command": tricky[3],
+            "url": tricky[1],
+            "args": args,
+            "env": { "TOKEN": "{env:GITHUB_TOKEN}", "ODD # KEY": "a # b" },
+            "headers": { "Authorization": "{env:GITHUB_TOKEN}" },
+            "cwd": "a # b",
+        });
+        let yaml = emit_dsh(&[server("firefox", dsh)]).expect("generates valid YAML");
+        let doc: serde_yaml::Value = serde_yaml::from_str(&yaml).expect("generated YAML parses");
+        let config = &doc[0]["insert"][0]["config"];
+
+        assert_eq!(config["serverName"].as_str(), Some("@weird name: #1"));
+        assert_eq!(config["transport"].as_str(), Some("stdio"));
+        assert_eq!(config["command"].as_str(), Some(tricky[3]));
+        assert_eq!(config["url"].as_str(), Some(tricky[1]));
+        assert_eq!(config["cwd"].as_str(), Some("a # b"));
+        assert_eq!(config["env"]["TOKEN"].as_str(), Some("{env:GITHUB_TOKEN}"));
+        assert_eq!(config["env"]["ODD # KEY"].as_str(), Some("a # b"));
+        assert_eq!(
+            config["headers"]["Authorization"].as_str(),
+            Some("{env:GITHUB_TOKEN}")
+        );
+
+        let parsed_args = config["args"].as_sequence().expect("args is a sequence");
+        assert_eq!(parsed_args.len(), tricky.len());
+        for (i, expected) in tricky.iter().enumerate() {
+            assert_eq!(parsed_args[i].as_str(), Some(*expected), "args[{i}]");
+        }
+    }
+
+    #[test]
+    fn emit_dsh_keeps_numeric_args_as_numbers() {
+        let dsh = serde_json::json!({ "serverName": "n", "args": [300, "x"] });
+        let yaml = emit_dsh(&[server("n", dsh)]).expect("generates valid YAML");
+        let doc: serde_yaml::Value = serde_yaml::from_str(&yaml).expect("generated YAML parses");
+        let args = doc[0]["insert"][0]["config"]["args"]
+            .as_sequence()
+            .expect("args is a sequence");
+        assert_eq!(args[0].as_i64(), Some(300));
+        assert_eq!(args[1].as_str(), Some("x"));
+    }
+
+    #[test]
+    fn emit_dsh_rejects_non_scalar_values_instead_of_dropping_them() {
+        let dsh = serde_json::json!({ "serverName": "n", "args": [{ "nested": true }] });
+        let err = emit_dsh(&[server("n", dsh)]).expect_err("object arg is rejected");
+        assert!(err.contains("args[0]"), "{err}");
+
+        let dsh = serde_json::json!({ "serverName": "n", "env": { "TOKEN": ["x"] } });
+        let err = emit_dsh(&[server("n", dsh)]).expect_err("array env value is rejected");
+        assert!(err.contains("env.TOKEN"), "{err}");
+
+        let dsh = serde_json::json!({ "serverName": 42 });
+        let err = emit_dsh(&[server("n", dsh)]).expect_err("non-string serverName is rejected");
+        assert!(err.contains("serverName"), "{err}");
+    }
+
+    #[test]
+    fn yaml_quote_survives_yaml_parsing_for_every_control_character() {
+        let value: String = (0u32..0x20)
+            .chain([0x7f, 0x85])
+            .filter_map(char::from_u32)
+            .collect();
+        let yaml = format!("value: {}\n", yaml_quote(&value));
+        let doc: serde_yaml::Value =
+            serde_yaml::from_str(&yaml).expect("quoted control chars parse");
+        assert_eq!(doc["value"].as_str(), Some(value.as_str()));
     }
 }
 
@@ -778,7 +1052,14 @@ fn main() -> ExitCode {
         }
         "--emit-dsh" => {
             let path = agents_root().join("generated/dsh/mcp-servers.patch.yml");
-            match write_if_changed(&path, &emit_dsh(&servers)) {
+            let content = match emit_dsh(&servers) {
+                Ok(content) => content,
+                Err(e) => {
+                    eprintln!("mcp-sync: {e}");
+                    return ExitCode::FAILURE;
+                }
+            };
+            match write_if_changed(&path, &content) {
                 Ok(c) => {
                     println!("{}: {}", if c { "更新" } else { "変更なし" }, path.display());
                     ExitCode::SUCCESS

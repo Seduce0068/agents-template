@@ -28,7 +28,7 @@ const APPEND_ONLY_SLOT_MARKERS: &[&str] = &[
     "memory-mcp-meta",
     "policy-guard",
     "hub-sync",
-    "Policy_discussion_casualconversation",
+    "public-notes",
     "agent-hub/memory/",
     "references/knowledge-management.md",
     "事象 → 根本原因 → 回避策・判断",
@@ -1074,7 +1074,7 @@ fn run_checks(cfg: &Config) -> Result<CheckReport, String> {
     if !cfg.no_overlay_checks {
         let contains_slot_marker = |text: &str, marker: &str| {
             text.contains(marker)
-                || (marker == "Policy_discussion_casualconversation"
+                || (marker == "public-notes"
                     && text.contains("<private-notes-repo>"))
         };
 

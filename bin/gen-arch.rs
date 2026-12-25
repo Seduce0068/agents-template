@@ -484,16 +484,22 @@ fn build_d2_dependencies(m: &RepoMetrics) -> String {
         m.skills.len(),
         m.bin_scripts.len()
     ));
-    out.push_str("dsh_config: \"Seduce0068/dsh-config\\nProfiles & spill.rs\" { style.border-radius: 8 }\n");
+    out.push_str(
+        "dsh_config: \"Seduce0068/dsh-config\\nProfiles & spill.rs\" { style.border-radius: 8 }\n",
+    );
     out.push_str("policy_guard: \"Seduce0068/policy-guard\\nLean 4 + Rust Hook\" { style.border-radius: 8 }\n");
     out.push_str("pc_bridge_mcp: \"Seduce0068/pc-bridge-mcp\\nPrivate Local MCP\" { style.border-radius: 8 }\n");
     out.push_str("passkey_gw: \"<owner>/passkey-gateway-template\\nEdge Worker Gateway\" { style.border-radius: 8 }\n");
-    out.push_str("agent_hub: \"<owner>/agent-hub\\nPrivate Tier 1 Hub\" { style.border-radius: 8 }\n\n");
+    out.push_str(
+        "agent_hub: \"<owner>/agent-hub\\nPrivate Tier 1 Hub\" { style.border-radius: 8 }\n\n",
+    );
 
     if !m.harnesses.is_empty() {
         out.push_str("overlays: \"Harness Overlays in agents/harness\" {\n");
         for h in &m.harnesses {
-            out.push_str(&format!("  {h}: \"harness/{h}\" {{ style.border-radius: 6 }}\n"));
+            out.push_str(&format!(
+                "  {h}: \"harness/{h}\" {{ style.border-radius: 6 }}\n"
+            ));
         }
         out.push_str("}\n\n");
         out.push_str("agents -> overlays: \"contains\"\n");
@@ -506,7 +512,9 @@ fn build_d2_dependencies(m: &RepoMetrics) -> String {
                 .chars()
                 .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
                 .collect();
-            out.push_str(&format!("  srv_{safe_id}: \"{s}\" {{ style.border-radius: 6 }}\n"));
+            out.push_str(&format!(
+                "  srv_{safe_id}: \"{s}\" {{ style.border-radius: 6 }}\n"
+            ));
         }
         out.push_str("}\n\n");
         out.push_str("agents -> mcp_templates: \"declares\"\n");
@@ -1244,3 +1252,7 @@ mod tests {
         assert!(html.contains("modeListBtn"));
     }
 }
+
+#[cfg(test)]
+#[path = "../tests/gen_arch_snapshots.rs"]
+mod tests_snapshots;

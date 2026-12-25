@@ -223,7 +223,7 @@ const HARNESS_INVARIANTS: &[&str] = &[
     "memory-mcp-meta",
     "policy-guard",
     "hub-sync",
-    "Policy_discussion_casualconversation",
+    "public-notes",
     "agent-hub/memory/",
     "references/knowledge-management.md",
     "事象 → 根本原因 → 回避策・判断",
@@ -252,7 +252,7 @@ fn check_harness_drift(agents_home: &Path, reporter: &mut Reporter) {
 
     let contains_invariant = |text: &str, marker: &str| {
         text.contains(marker)
-            || (marker == "Policy_discussion_casualconversation"
+            || (marker == "public-notes"
                 && text.contains("<private-notes-repo>"))
     };
 

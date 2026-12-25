@@ -865,6 +865,14 @@ fn write_opencode(paths: &Paths, servers: &[(String, Spec)]) -> String {
             e
         ))
     });
+    // INVARIANT: opencode.jsonc は expanded な秘密値を含み得るため常に 0600 とする。
+    fs::set_permissions(&paths.opencode, fs::Permissions::from_mode(0o600)).unwrap_or_else(|e| {
+        fail(&format!(
+            "render-mcp.rs: chmod {}: {}",
+            paths.opencode.display(),
+            e
+        ))
+    });
     format!("opencode: {} servers merged", changed)
 }
 
@@ -1083,5 +1091,67 @@ mod tests {
         assert_eq!(fs::metadata(&bak2).unwrap().permissions().mode() & 0o777, 0o600);
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn write_opencode_forces_mode_0600_on_existing_world_readable_file() {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let fake_home = env::temp_dir().join(format!(
+            "render_mcp_opencode_perm_test_{}_{}",
+            std::process::id(),
+            nanos
+        ));
+        let registry_dir = fake_home.join(".agents");
+        let opencode_dir = fake_home.join(".config/opencode");
+        fs::create_dir_all(&registry_dir).unwrap();
+        fs::create_dir_all(&opencode_dir).unwrap();
+
+        let var = format!("RENDER_MCP_TEST_TOKEN_{}_{}", std::process::id(), nanos);
+        let secret = format!("test-secret-{}", nanos);
+        env::set_var(&var, &secret);
+
+        let registry = registry_dir.join("mcp.json");
+        fs::write(
+            &registry,
+            format!(
+                "{{\n  \"servers\": {{\n    \"demo\": {{\n      \"enabled\": true,\n      \"harnesses\": {{\n        \"opencode\": {{ \"url\": \"https://example.invalid/mcp?token={{env:{var}}}\" }}\n      }}\n    }}\n  }}\n}}\n"
+            ),
+        )
+        .unwrap();
+
+        let opencode = opencode_dir.join("opencode.jsonc");
+        fs::write(
+            &opencode,
+            "{\n  \"mcp\": {\n    \"servers\": {\n      \"existing\": {\n        \"type\": \"remote\",\n        \"url\": \"https://example.invalid/existing\"\n      }\n    }\n  }\n}\n",
+        )
+        .unwrap();
+        fs::set_permissions(&opencode, fs::Permissions::from_mode(0o644)).unwrap();
+        assert_eq!(
+            fs::metadata(&opencode).unwrap().permissions().mode() & 0o777,
+            0o644
+        );
+
+        let paths = Paths {
+            registry,
+            antigravity: fake_home.join(".gemini/config/mcp_config.json"),
+            opencode: opencode.clone(),
+        };
+        let (servers, _skipped) = load_registry(&paths);
+        let summary = write_opencode(&paths, &servers);
+        assert!(summary.contains("1 servers merged"), "{}", summary);
+
+        let mode = fs::metadata(&opencode).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600);
+        let text = fs::read_to_string(&opencode).unwrap();
+        assert!(
+            text.contains(&secret),
+            "expanded value missing from opencode.jsonc"
+        );
+
+        env::remove_var(&var);
+        let _ = fs::remove_dir_all(&fake_home);
     }
 }

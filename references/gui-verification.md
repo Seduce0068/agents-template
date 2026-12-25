@@ -62,8 +62,8 @@ tags:
 - ユーザーへ依頼するのは、エージェントから実行できない操作に限る。物理的な操作、画面やUIの目視確認、権限昇格が必要な操作、アクセス権限を持たないホストや実機での操作、対話的な認証入力、秘密情報の入力。
 - 実行が拒否された場合や環境制約で確認できない場合のみ、理由と確認手順を示してユーザーへ依頼する。結果を推測で補わない。
 - 確認結果は Runtime Proof として扱い、過去のログや記憶より優先する。
-- GUIアプリの動作確認は、ユーザーに委ねずエージェント自身で検証する。Xwayland(X11)アプリは `xwininfo -root -tree` / `xprop`、Waylandネイティブは `kdotool`
-  等で確認する。取得できない場合は理由を添えてユーザーに確認を依頼する。
+- GUIアプリの動作確認は、ユーザーに委ねずエージェント自身で検証する。Xwayland(X11)アプリは `xwininfo -root -tree` / `xprop`、Waylandネイティブは隔離コンポジタ
+  （`swaymsg -t get_tree` 等）でまず確認し、取得できない場合は理由を添えてユーザーに確認を依頼する。
 
 ## 設定ファイルと個人プロファイル
 
@@ -77,20 +77,56 @@ tags:
 
 ## Wayland ネイティブ GUI の操作と検証（KDE Plasma）
 
-- ウィンドウ制御は `kdotool`（v0.3.0: `search` / `windowactivate` / `getactivewindow` / `getwindowgeometry` / `kwinscript`）。key /
-  click コマンドは非対応で、入力は `ydotool` を使う。
-- 入力は `ydotool`（uinput 仮想デバイス）。`/dev/uinput` は root:input 0660。導入は通常の `sudo apt-get install ydotool` → `sudo usermod -aG
-  input <user>` → `ydotoold --socket-perm 0666` の起動。
-  0666 ソケットは任意ローカルユーザーが入力注入できるため、恒久運用では 0600 と所有者／グループへ戻す。
-- キーは `ydotool key -d 50 106:1 106:0`（右）／`105:1 105:0`（左）のように `<keycode>:<1|0>` で down/up を対で送る。-d
-  はイベント間隔であり同期プリミティブではない。
-- `ydotool mousemove` は相対移動。`kdotool getmouselocation` で現在位置を確認しながら目的座標へ合わせる。
-- `windowactivate` に `--sync` は無い。活性化後 `kdotool getactivewindow` が対象 UUID と一致するまで待ち、不一致なら入力を送らない。
-- 撮影は `spectacle -a -b -n -o <path>`、文字検出は `tesseract <image> stdout -l eng+jpn`。OCR 単独で原因を断定せず画像も確認する。
-- Tauri の `cli-options-server.json` は dev/build セッションが生きている間だけ存在する。欠落時は注入前に fail-closed で中止しセッションを再起動する。Wayland の
-  `cx.activate(true)` は no-op なのでフォーカスは `kdotool` で別途確認する。
-- GPUI（`gpui-pre-platform`）は `wayland` / `x11` feature が無いと headless になり、`open_window` が成功しても KWin に現れない。feature 明示と
-  `compositor_name` の確認を先に行う。
+### 既定: 隔離ヘッドレスコンポジタ（フォーカス・カーソル非奪取）
+
+実デスクトップ（`wayland-0` / `DISPLAY=:1`）上で直接アプリを起動・操作すると、
+前面フォーカス・カーソル・選択状態・クリップボードをユーザー作業から奪うため、
+通常テストは**隔離ヘッドレス Wayland コンポジタ**を既定とする。
+
+- 推奨ラッパー: `bin/gui-stage2-capture.rs --output <path> -- <command> [args...]`
+  （内部で `env -u DISPLAY -u WAYLAND_DISPLAY`、隔離 `XDG_RUNTIME_DIR`（`0700`）、
+  `WLR_BACKENDS=headless`、`WLR_LIBINPUT_NO_DEVICES=1`、`dbus-run-session` 上の `sway`
+  と `grim -o HEADLESS-1 <path>` を実行し、終了時に子 PID と一時領域を回収する）。
+- 必須の落とし穴対策:
+  - **`DISPLAY` を残さない**: ホストの `DISPLAY` が残ると X11 フォールバックやクリップボードが
+    ホスト Xwayland に混線する。必ず `env -u DISPLAY -u WAYLAND_DISPLAY` で切る。
+  - **隔離テスト内で `ydotool` を使わない**: `ydotool` は `/dev/uinput` に直接イベントを打つため、
+    別コンポジタを使っていてもユーザーの前面ウィンドウに誤爆する。
+    操作が必要なら隔離内に閉じる `wtype` やアプリ側 CLI / IPC フック（`--window-size` 等）を使う。
+  - **`weston` / `cage` の制約**: `weston --backend=headless` は pixman になりやすく
+    `zwlr_screencopy` 非対応で `grim` が使えない。`cage` は単一全画面専用で複数ウィンドウ確認に不向き。
+    複数ウィンドウも扱うなら `sway`（または `labwc`）+ `grim` を使う。
+  - **`/dev/shm` 制限環境（サンドボックス等）**: `/dev/shm` へ書けない環境では wlroots の SHM 確保が
+    失敗する。`bin/gui-stage2-capture.rs` は自動で一時 `LD_PRELOAD` シムを使い
+    `shm_open` を一時ディレクトリへリダイレクトする（ホスト環境は変更しない）。
+    `/dev/dri/renderD128` がサンドボックス内で `Permission denied` の場合は
+    ソフトウェア描画フォールバックとなる。
+- Web / Tauri フロントエンド: Chromium `--headless=new` + CDP / Playwright
+  （`--user-data-dir` を毎回分離）を既定とする。Tauri 実体（Linux = WebKitGTK）は
+  UI/レスポンシブを Vite + Playwright に寄せ、IPC・ネイティブ統合確認のみ上記 wlroots ヘッドレスで行う。
+- 文字検出は `tesseract <image> stdout -l eng+jpn`。OCR 単独で原因を断定せず画像も確認する。
+- GPUI（`gpui-pre-platform`）は `wayland` / `x11` feature が無いと headless になり、
+  `open_window` が成功してもコンポジタに現れない。feature 明示と `compositor_name` の確認を先に行う。
+
+### 例外: KWin 固有確認・ユーザー承認下の実セッション操作
+
+KWin 固有の CSD/SSD や fractional scaling の最終確認のみ
+`dbus-run-session -- kwin_wayland --virtual`（`grim` 非対応のため撮影は隔離 D-Bus 内の `spectacle`）
+またはユーザー承認下の実セッションを使う。以下は実セッション操作時のメモ。
+
+- ウィンドウ制御は `kdotool`（v0.3.0: `search` / `windowactivate` / `getactivewindow` /
+  `getwindowgeometry` / `kwinscript`）。key / click コマンドは非対応で、入力は `ydotool` を使う。
+- 入力は `ydotool`（uinput 仮想デバイス）。`/dev/uinput` は root:input 0660。
+  `ydotoold --socket-perm 0666` は任意ローカルユーザーが入力注入できるため、恒久運用では 0600 へ戻す。
+- キーは `ydotool key -d 50 106:1 106:0`（右）／`105:1 105:0`（左）のように `<keycode>:<1|0>` で
+  down/up を対で送る。`-d` はイベント間隔であり同期プリミティブではない。
+- `ydotool mousemove` は相対移動。`kdotool getmouselocation` で現在位置を確認しながら合わせる。
+- `windowactivate` に `--sync` は無い。活性化後 `kdotool getactivewindow` が対象 UUID と一致するまで待ち、
+  不一致なら入力を送らない。
+- 実セッション撮影は `spectacle -a -b -n -o <path>`。
+- Tauri の `cli-options-server.json` は dev/build セッションが生きている間だけ存在する。
+  欠落時は注入前に fail-closed で中止しセッションを再起動する。
+  Wayland の `cx.activate(true)` は no-op なのでフォーカスは `kdotool` で別途確認する。
 
 ## GUIアプリのビルド成果物をアプリケーションメニューへ配置
 
@@ -147,10 +183,15 @@ GUI 不具合（レスポンシブ CSS 崩れ、スクロールコンテナ切�
 
 - **Stage 1（ヘッドレス）**: バイナリ整合性（サイズ・SHA-256）、CLI 契約
   （`--version` / `--help` / 不正引数）、設定・永続化整合性、`cargo test --locked`、
+  GPUI `TestAppContext` / `VisualTestAppContext` 等のインプロセス検証、
   短時間起動スモーク（クラッシュなし）。
-- **Stage 2（実画面目視）**: 実デスクトップ（Wayland では `spectacle -b -n -a -o <path>` 等）
-  で起動・撮影し、画像確認ツールで実データ（共有時は `--redact`）の切捨て・重なり・
-  コントラスト・文字サイズを目視確認し、起動した子プロセス PID のみ後始末する。
+- **Stage 2（隔離実画面目視）**: 既定では隔離 wlroots ヘッドレス
+  （`bin/gui-stage2-capture.rs`、`sway` + `grim`）で起動・撮影し、
+  画像確認ツールで実データ（共有時は `--redact`）の切捨て・重なり・
+  コントラスト・文字サイズを目視確認する。OS 入力注入（`ydotool`）に依存せず、
+  必要ならアプリ側フラグ（`--window-size`・`--initial-tab` 等）や隔離内 `wtype` を使い、
+  終了時は起動した子プロセス PID と一時ディレクトリのみ回収する。
+  実デスクトップ（`kdotool` + `spectacle -b -n -a`）は KWin 固有確認時の例外とする。
 
 ### 4. 継続デバッグと CI 回帰固定
 
