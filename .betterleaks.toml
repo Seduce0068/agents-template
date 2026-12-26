@@ -28,7 +28,7 @@ filter.matchesAny(attributes["path"], [
   `postgresql://user:`,
   `Password: `,
   `Key', '`,
-  `password: token,`,
+  `password\x3a\x20token,`,
 ])
 '''
 

@@ -133,6 +133,19 @@ title: "Document Title"  # H1 equivalent
 #### Detail         # H4
 ```
 
+### Chat Response Frontmatter Rendering Rules
+
+When displaying OKF frontmatter in chat UIs (e.g., Gemini Android app) where post-processors inject inline grounding
+markers (`[span_N](start_span)` / `[span_N](end_span)`):
+
+- Use `~~~yaml` instead of ```` ```yaml ```` in chat responses (use bare `--- ... ---` only in saved `.md` files).
+- Place both opening `~~~yaml` and closing `~~~` on standalone lines at column 0 (no indentation, no trailing text).
+- Do NOT include `---` inside chat-displayed `~~~yaml` blocks (YAML key/value lines only; if `---` is required for
+  copy-paste, place a standalone `~~~` line immediately after the closing `---`).
+- Put at least one blank line after closing `~~~`, then start the body with a `##` heading line (buffer against
+  grounding marker insertion) followed by a blank line before prose.
+- Use ```` ``` ```` for ordinary code blocks inside the body so fence characters stay separated from `~~~yaml`.
+
 ## Document Types
 
 | Type | Use Case | Typical Sections |
@@ -174,9 +187,15 @@ generated:
 - [参照名]({{URL}})
 ```
 
-### Playbook Template
+### Playbook Template (Handoff / Meat Prompt)
 
-```markdown
+Emit the 3-field execution header immediately before the outer `~~~~markdown` fence:
+
+- **対象端末**: `PC` / `スマホ` / `サーバ`
+- **セッション**: `新セッション起動` / `既存セッション継続`
+- **DSH `/swarm-unlimited`**: `付ける` / `付けない` / `対象外`（理由を1行）
+
+~~~~markdown
 ---
 type: Playbook
 title: "{{手順名}}"
@@ -191,28 +210,43 @@ status: "draft"
 ---
 
 ## 前提条件
+
+- 対象端末: {{PC / スマホ / サーバ}}
+- セッション: {{新セッション起動 / 既存セッション継続}}
+- DSH `/swarm-unlimited`: {{付ける / 付けない / 対象外}}（{{理由}}）
 - {{前提1}}
-- {{前提2}}
 
 ## 手順
+
 ### Step 1: {{ステップ名}}
+
 ```bash
 {{コマンド}}
 ```
 
-### Step 2: {{ステップ名}}
-{{説明}}
+### Step 2: 完了・失敗メール通知（PC 向けミートプロンプト必須）
+
+```bash
+# 成功時（特定スレッドへ返す場合は --route <TAG> を追加）
+~/.local/bin/pc-done-notify pc-done --repo {{repo}} --pr "#{{pr_num}}" --status completed --summary "{{1行要約}}"
+
+# 失敗・中断時
+~/.local/bin/pc-done-notify pc-done --repo {{repo}} --pr "#{{pr_num}}" --status failed --summary "Failed: {{失敗理由}}"
+```
 
 ## 検証
+
 - [ ] {{検証項目1}}
-- [ ] {{検証項目2}}
+- [ ] `pc-done-notify pc-done` が exit 0 で完了（PC 向けミートプロンプト時）
 
 ## ロールバック
+
 {{ロールバック手順}}
 
 ## 参照
+
 - [参照名]({{URL}})
-```
+~~~~
 
 ## Validation Checklist
 
@@ -230,6 +264,9 @@ Run these checks on every OKF document:
 - [ ] First body heading is `##`
 - [ ] No `Z` suffix in timestamps
 - [ ] No date-only timestamps
+- [ ] (Chat response) Uses `~~~yaml` on standalone column-0 lines without inner `---`, followed by blank line + `##`
+- [ ] (Handoff / meat prompt) 3-field execution header (`対象端末` / `セッション` / `DSH /swarm-unlimited`) before code block and in `## 前提条件`
+- [ ] (PC meat prompt) Final step includes `pc-done-notify pc-done` (`--status completed` / `failed`, optional `--route <TAG>`)
 
 ## Utility Scripts
 
@@ -300,4 +337,5 @@ $ rust-script scripts/okf_validate.rs doc.md
 | `tags: ["API Spec", "Auth"]` | `tags: ["api-spec", "auth"]` |
 | `# Title` in body | `## Title` as first body heading |
 | No blank line after frontmatter | Blank line after `---` |
+| ```` ```yaml ```` with inner `---` in chat responses | `~~~yaml` (no inner `---`) + blank line + `##` heading |
 | Outer ```` ``` ```` wrapping inner ```` ``` ```` fences | Outer 4+ backticks (````` ````markdown `````) or `~~~markdown` |

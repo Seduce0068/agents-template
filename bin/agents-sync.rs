@@ -55,7 +55,9 @@ struct Agent {
 /// frontmatter と本文を分離する。frontmatter は `---` で囲まれた単純な key: value。
 fn split_frontmatter(text: &str) -> Option<(BTreeMap<String, String>, String)> {
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
-    let rest = text.strip_prefix("---\n").or_else(|| text.strip_prefix("---\r\n"))?;
+    let rest = text
+        .strip_prefix("---\n")
+        .or_else(|| text.strip_prefix("---\r\n"))?;
     let end = rest.find("\n---")?;
     let front = &rest[..end];
     let after = &rest[end + 4..];
@@ -65,7 +67,9 @@ fn split_frontmatter(text: &str) -> Option<(BTreeMap<String, String>, String)> {
         .unwrap_or(after);
     let mut map = BTreeMap::new();
     for line in front.lines() {
-        let Some((k, v)) = line.split_once(':') else { continue };
+        let Some((k, v)) = line.split_once(':') else {
+            continue;
+        };
         let key = k.trim();
         if key.is_empty() || key.starts_with('#') {
             continue;
@@ -91,9 +95,15 @@ fn load_agents() -> Result<Vec<Agent>, String> {
             .get("name")
             .cloned()
             .ok_or_else(|| format!("{}: name がありません", path.display()))?;
-        let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or_default();
+        let stem = path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or_default();
         if stem != name {
-            return Err(format!("{}: ファイル名と name が不一致 ({stem} != {name})", path.display()));
+            return Err(format!(
+                "{}: ファイル名と name が不一致 ({stem} != {name})",
+                path.display()
+            ));
         }
         out.push(Agent {
             name,
@@ -126,7 +136,8 @@ struct OpencodeOverride {
     fallbacks: Vec<String>,
 }
 
-fn load_opencode_overrides() -> Result<(BTreeMap<String, OpencodeOverride>, serde_json::Value), String> {
+fn load_opencode_overrides(
+) -> Result<(BTreeMap<String, OpencodeOverride>, serde_json::Value), String> {
     let path = agents_root().join("harness/opencode/agents.json");
     let text = fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
     let doc: serde_json::Value =
@@ -134,11 +145,19 @@ fn load_opencode_overrides() -> Result<(BTreeMap<String, OpencodeOverride>, serd
     let mut map = BTreeMap::new();
     if let Some(agents) = doc.get("agents").and_then(|v| v.as_object()) {
         for (name, cfg) in agents {
-            let model = cfg.get("model").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let model = cfg
+                .get("model")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
             let fallbacks = cfg
                 .get("fallbackModels")
                 .and_then(|v| v.as_array())
-                .map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect())
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|v| v.as_str().map(str::to_string))
+                        .collect()
+                })
                 .unwrap_or_default();
             map.insert(name.clone(), OpencodeOverride { model, fallbacks });
         }
@@ -166,10 +185,17 @@ fn permission_yaml(doc: &serde_json::Value, access: &str) -> Result<String, Stri
 }
 
 /// opencode のエージェント Markdown を生成する。
-fn render_opencode(agent: &Agent, ov: &OpencodeOverride, doc: &serde_json::Value) -> Result<String, String> {
+fn render_opencode(
+    agent: &Agent,
+    ov: &OpencodeOverride,
+    doc: &serde_json::Value,
+) -> Result<String, String> {
     let mut out = String::new();
     out.push_str("---\n");
-    out.push_str(&format!("description: '{}'\n", agent.description.replace('\'', "''")));
+    out.push_str(&format!(
+        "description: '{}'\n",
+        agent.description.replace('\'', "''")
+    ));
     out.push_str("mode: subagent\n");
     out.push_str("# この file は ~/.agents/agents から生成される。直接編集しない。\n");
     out.push_str("# 正本: ~/.agents/agents/");
@@ -374,7 +400,10 @@ fn main() -> ExitCode {
                     drift = true;
                 }
                 Err(_) => {
-                    println!("未適用: {} （--emit-dsh の出力を配置してください）", path.display());
+                    println!(
+                        "未適用: {} （--emit-dsh の出力を配置してください）",
+                        path.display()
+                    );
                     drift = true;
                 }
             }
@@ -391,7 +420,11 @@ fn main() -> ExitCode {
         let path = agents_root().join("generated/dsh/agent-presets.patch.yml");
         match write_if_changed(&path, &render_dsh_presets(&agents)) {
             Ok(changed) => {
-                println!("{}: {}", if changed { "更新" } else { "変更なし" }, path.display());
+                println!(
+                    "{}: {}",
+                    if changed { "更新" } else { "変更なし" },
+                    path.display()
+                );
                 return ExitCode::SUCCESS;
             }
             Err(e) => {
@@ -466,7 +499,10 @@ fn main() -> ExitCode {
                     if path.extension().and_then(|s| s.to_str()) != Some("md") {
                         continue;
                     }
-                    let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or_default();
+                    let stem = path
+                        .file_stem()
+                        .and_then(|s| s.to_str())
+                        .unwrap_or_default();
                     if !rendered.contains_key(stem) {
                         println!("drift: {} (正本に対応する定義がない)", path.display());
                         drift = true;

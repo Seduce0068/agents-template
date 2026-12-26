@@ -161,7 +161,10 @@ fn main() -> ExitCode {
     };
     let sessions = env_path("DSH_SESSIONS_DIR", home.join(".dsh/sessions"));
     let archive = env_path("DSH_ARCHIVE_DIR", home.join(".dsh/archive"));
-    let out = env_path("TOKEN_SAVINGS_OUT", home.join(".local/state/token-savings.json"));
+    let out = env_path(
+        "TOKEN_SAVINGS_OUT",
+        home.join(".local/state/token-savings.json"),
+    );
 
     let mut zstd = Vec::new();
     let mut plain = Vec::new();
@@ -226,10 +229,16 @@ fn main() -> ExitCode {
     }
     println!("wrote {}", out.display());
     println!("  sessions:               {}", totals.sessions);
-    println!("  pruned context tokens:  {} ({} events)", totals.pruned_context_tokens, totals.prune_events);
+    println!(
+        "  pruned context tokens:  {} ({} events)",
+        totals.pruned_context_tokens, totals.prune_events
+    );
     println!("  input tokens:           {}", totals.input_tokens);
     println!("  output tokens:          {}", totals.output_tokens);
-    println!("  cache read tokens:      {} ({cached_share:.1}% of input)", totals.cache_read_tokens);
+    println!(
+        "  cache read tokens:      {} ({cached_share:.1}% of input)",
+        totals.cache_read_tokens
+    );
     println!("  subagent sessions:      {}", totals.subagent_sessions);
     println!("  subagent input tokens:  {}", totals.subagent_input_tokens);
     ExitCode::SUCCESS

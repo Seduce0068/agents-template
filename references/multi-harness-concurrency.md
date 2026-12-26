@@ -125,7 +125,7 @@ worktree の自動作成は、サンドボックス外のホスト側プロセ�
 ただし現行（2026-12-15 実測）はいずれのリポジトリにも適用されていない。
 
 - `<owner>/agents-template`（public）: Branch Protection 未設定・rulesets なし。
-- `Seduce0068/public-notes`（private / free）:
+- `<owner>/<private-notes-repo>`（private / free）:
   protection API が 403（public 化か GitHub Pro が必要）となり設定自体が不可能。
 
 適用自体は本ルールのマージとは別の作業として切り出し、plan と可視性を満たしたリポジトリから順に行う。

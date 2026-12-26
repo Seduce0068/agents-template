@@ -10,11 +10,11 @@ skill misfires, all 28 Azure/Microsoft manifest skills in
 [`.copilot-for-azure-skills-manifest.json`](../.copilot-for-azure-skills-manifest.json) were moved
 from `skills/` to `skills-archive/` with zero overlap.
 
-## Current Inventory (Post-Archival, 2026-12-21)
+## Current Inventory (2026-12-27)
 
 | Directory | Skill Count | Overlap with `skills/` | Status |
 | --- | ---: | ---: | --- |
-| `skills/` | 44 | — (canonical) | Active skills loaded into always-on catalog |
+| `skills/` | 46 | — (canonical) | Active skills loaded into always-on catalog |
 | `skills-archive/` | 28 | 0 | 28 Azure/Microsoft manifest skills archived on 2026-12-21 |
 | `skills-azure/` | 0 | 0 | 22 redundant copies removed on 2026-12-18 |
 
@@ -31,6 +31,11 @@ from `skills/` to `skills-archive/` with zero overlap.
    2026-12-18).
 
 ## Change History
+
+### 2026-12-27 — Inventory Sync (46 Active Skills)
+
+1. Synced `skills/` inventory count from 44 to 46 after adding `blast-radius` (#116) and prior
+   skill additions.
 
 ### 2026-12-21 — Archive 28 Azure/Microsoft Skills
 

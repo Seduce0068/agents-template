@@ -37,7 +37,7 @@ struct AuditReport {
     skill_count: usize,
     frontmatter_errors: Vec<String>,
     broken_links: Vec<String>,
-    overlap_azure: BTreeMap<String, bool>,   // name -> SKILL.md identical to skills/
+    overlap_azure: BTreeMap<String, bool>, // name -> SKILL.md identical to skills/
     overlap_archive: BTreeMap<String, bool>, // name -> SKILL.md identical to skills/
     three_way: Vec<String>,
     unique_overlaps: BTreeSet<String>,
@@ -144,7 +144,9 @@ fn has_description(fm: &str) -> bool {
         if matches!(val, ">" | ">-" | ">+" | "|" | "|-" | "|+") {
             return lines
                 .get(idx + 1)
-                .map(|next| (next.starts_with(' ') || next.starts_with('\t')) && !next.trim().is_empty())
+                .map(|next| {
+                    (next.starts_with(' ') || next.starts_with('\t')) && !next.trim().is_empty()
+                })
                 .unwrap_or(false);
         }
         return !val.is_empty();
@@ -270,10 +272,7 @@ fn audit_repo(agents_home: &Path) -> AuditReport {
             if target_no_title.is_empty() || is_external_or_anchor(target_no_title) {
                 continue;
             }
-            let path_part = target_no_title
-                .split(['#', '?'])
-                .next()
-                .unwrap_or("");
+            let path_part = target_no_title.split(['#', '?']).next().unwrap_or("");
             if path_part.is_empty() {
                 continue;
             }
@@ -346,7 +345,10 @@ fn main() -> ExitCode {
         println!("OK [LINKS] 0 broken relative links in skills/*/SKILL.md");
     } else {
         failed = true;
-        println!("NG [LINKS] {} broken relative link(s):", report.broken_links.len());
+        println!(
+            "NG [LINKS] {} broken relative link(s):",
+            report.broken_links.len()
+        );
         for err in &report.broken_links {
             println!("  - {err}");
         }
@@ -363,7 +365,9 @@ fn main() -> ExitCode {
     };
 
     if unique_count == 0 {
-        println!("OK [OVERLAP] 0 overlapping skills across skills/, skills-azure/, skills-archive/");
+        println!(
+            "OK [OVERLAP] 0 overlapping skills across skills/, skills-azure/, skills-archive/"
+        );
     } else if let Some(max_allowed) = limit {
         if unique_count > max_allowed {
             failed = true;
