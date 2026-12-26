@@ -85,7 +85,7 @@ rust-script ~/.agents/bin/mcp-sync.rs --emit-dsh    # 生成のみ。適用は�
 
 - Gemini アプリ・Muse の Task には自前の仮想マシンが付属し、`gh` などの CLI ツールを
   実行できる。Custom MCP は `@` で明示的に呼ぶまで自動では使われない（公式仕様）。
-- これが `pc-bridge-gw` の `/cli/*` と `pc-cli`（正本: muse-hub の `scripts/pc-cli.rs`、Rust 版）による CLI ラップの理由:
+- これが `pc-bridge-gw` の `/cli/*` と `pc-cli`（正本: `<private-hub-repo>` の `scripts/pc-cli.rs`、Rust 版）による CLI ラップの理由:
   CLI ツールなら、アプリ自身の記憶（Gemini の Saved Info / メモリ等）に手順を保存しておく
   ことで、MCP の `@` 呼び出しなしに指示なしで使える。
 - トークンは記憶に書かない。VM の秘密環境変数（例 `PC_CLI_TOKEN`）か実行時に渡す。
