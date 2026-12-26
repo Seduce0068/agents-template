@@ -223,7 +223,7 @@ const HARNESS_INVARIANTS: &[&str] = &[
     "memory-mcp-meta",
     "policy-guard",
     "hub-sync",
-    "Policy_discussion_casualconversation",
+    "<private-notes-repo>",
     "agent-hub/memory/",
     "references/knowledge-management.md",
     "事象 → 根本原因 → 回避策・判断",
@@ -250,11 +250,7 @@ fn check_harness_drift(agents_home: &Path, reporter: &mut Reporter) {
         }
     };
 
-    let contains_invariant = |text: &str, marker: &str| {
-        text.contains(marker)
-            || (marker == "Policy_discussion_casualconversation"
-                && text.contains("<private-notes-repo>"))
-    };
+    let contains_invariant = |text: &str, marker: &str| text.contains(marker);
 
     let missing_agents: Vec<&str> = HARNESS_INVARIANTS
         .iter()
@@ -331,7 +327,7 @@ fn check_harness_drift(agents_home: &Path, reporter: &mut Reporter) {
         .ok()
         .filter(|v| !v.is_empty())
         .map(PathBuf::from)
-        .unwrap_or_else(|| home().join("muse-hub/AGENTS.md"));
+        .unwrap_or_else(|| home().join("private-hub/AGENTS.md"));
     if muse_md.is_file() {
         match fs::read_to_string(&muse_md) {
             Ok(text)

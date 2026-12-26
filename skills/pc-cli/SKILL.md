@@ -4,10 +4,10 @@ description: 自宅 PC と Android スマホの状態確認・通知・読み取
 ---
 # pc-cli（PC / スマホのリモート操作）
 
-正本は muse-hub の `scripts/pc-cli.rs`（Rust、`rust-script` 経由で実行）。
+正本は `<private-hub-repo>` の `scripts/pc-cli.rs`（Rust、`rust-script` 経由で実行）。
 
-- ローカル（PC）: `~/.local/bin/pc-cli` → `~/muse-hub/scripts/pc-cli.rs` への symlink。
-- VM: muse-hub の `scripts/pc-cli-bootstrap` を実行し、`~/.cargo/bin/pc-cli` へ導入する（rustup minimal + rust-script を同梱導入、冪等、トークンは表示しない）。
+- ローカル（PC）: `~/.local/bin/pc-cli` → `~/<private-hub-repo>/scripts/pc-cli.rs` への symlink。
+- VM: `<private-hub-repo>` の `scripts/pc-cli-bootstrap` を実行し、`~/.cargo/bin/pc-cli` へ導入する（rustup minimal + rust-script を同梱導入、冪等、トークンは表示しない）。
 - Python 版 `scripts/pc-cli` は参照用として残置する（正本ではない）。
 
 接続先は `https://<YOUR_PC_GW_HOST>` の `/cli/*`。

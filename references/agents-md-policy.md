@@ -287,7 +287,7 @@ core が 12,000 トークン（日本語で約 10,000 文字）を超えたら�
    - PR 自己承認・自己マージ禁止と `Author-Harness` 申告
    - 並列着手・デグレ防止（既存 PR / Issue / claim の確認）
    - 文書形式（OKF / markdownlint）とメタルール（追記・退役・承認範囲）
-   - 知見の 2 系統保存（`Policy_discussion_casualconversation` と `agent-hub/memory/`）
+   - 知見の 2 系統保存（`<private-notes-repo>` と `agent-hub/memory/`）
 2. **ハーネス固有追記（core 更新時に上書き・消去してはならないスロット）**:
    - `harness/agy/GEMINI.md` の固有節（§1〜§8: Local Reference Sovereignty、Tavily 指定、CLI Batching 等）
    - `~/.config/opencode/AGENTS.md` の opencode 固有運用（TODO 書式、サブエージェント起動条件、MCP Code Mode）
