@@ -1,0 +1,26 @@
+generated_files:
+  - "01-architecture.d2"
+  - "02-flows.d2"
+  - "03-dependencies.d2"
+  - "architecture.json"
+  - "index.html"
+html_security:
+  has_inner_html: false
+  has_eval: false
+  has_external_asset_tag: false
+  has_csp_meta: true
+  uses_create_element_ns: true
+  has_viewport_fit_cover: true
+html_structure:
+  title: "Multi-Harness Architecture (Tier 0 SSOT)"
+  mode_buttons:
+    - "modeDiagramBtn"
+    - "modeListBtn"
+d2_contract:
+  arch_has_metrics_label: true
+  arch_has_gemini_edge: true
+  flows_non_empty: true
+  deps_non_empty: true
+json_contract:
+  has_active_skills: false
+  has_mcp_servers: true

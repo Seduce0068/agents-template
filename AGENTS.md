@@ -44,6 +44,7 @@ DSH / opencode 等の共通指示正本（agy は `harness/agy/GEMINI.md`）。
 | 記憶・ナレッジ検索・知見/失敗記録 | `references/agent-memory.md`, `references/rag-usage.md`, `references/knowledge-management.md` |
 | MCP 操作/同期・Skill vs MCP 責務判断 | `references/mcp.md`, `references/skills-over-mcp.md` |
 | ツール・MCP・スキルの試用/本導入/アーカイブ | `references/tool-lifecycle.md` |
+| 参照文書の一覧・候補絞り込み（先読み索引） | `references/index.md` |
 | NotebookLM 投入・共有前 | `references/notebooklm-policy.md` |
 
 ## 0. 言語（最優先）
@@ -134,7 +135,7 @@ DSH / opencode 等の共通指示正本（agy は `harness/agy/GEMINI.md`）。
 
 - OKF v0.3 フロントマター（必須 `type`、推奨 `title`/`description`/`tags`）、RFC 3339 オフセット日時
   （`verified.at >= generated.at` のみ信頼度効力）。markdownlint 準拠、`title` 付き本文は `##` 開始。
-- `index.md` / `log.md` はフロントマターなし単一 `#` の予約ファイル。探索時は `index.md` 先読。
+- `references/index.md` 等の索引 / `log.md` はフロントマターなし単一 `#` の予約ファイル。探索時は索引を先読。
 
 ## 9. スクリプト要件
 
