@@ -21,7 +21,10 @@
 
 | スキル | 著作権表示 | SPDX ライセンス | ライセンスファイル |
 | :--- | :--- | :--- | :--- |
+| `blast-radius` | Copyright (c) 2026 Lauren Tan (`cursor/plugins` `pstack` `v0.15.51` / `3f7f415`) | MIT | `skills/blast-radius/LICENSE` |
+| `cross-review`（Section 3 実行証明ゲート） | Copyright (c) 2026 Lauren Tan (`cursor/plugins` `pstack` `interrogate` `v0.15.51` / `3f7f415`) | MIT | `skills/cross-review/LICENSE-MIT-INTERROGATE` |
 | `gemini-api-dev` | Copyright Google LLC (`google-gemini/gemini-skills` `f4f25e3`) | Apache-2.0 | `skills/gemini-api-dev/LICENSE` |
+| `graphify` | Copyright 2026 Safi Shamsi and the Graphify contributors (`Graphify-Labs/graphify` `v0.9.132`) | Apache-2.0 (MIT portions retained) | `skills/graphify/LICENSE`, `skills/graphify/NOTICE`, `skills/graphify/LICENSE-MIT` |
 | `imogui` | Copyright (c) 2026 MaryCache | MIT | `skills/imogui/LICENSE` |
 | `imozuru` | Copyright (c) 2026 MaryCache | MIT | `skills/imozuru/LICENSE` |
 | `tear` | Copyright (c) 2026 Anomaly | MIT | `skills/tear/LICENSE` |
@@ -31,6 +34,7 @@
 ## 3. リファレンス配下のサードパーティ通知
 
 - [`references/anthropics-skills/THIRD_PARTY_NOTICES.md`](references/anthropics-skills/THIRD_PARTY_NOTICES.md)：Anthropic 由来リファレンスに関するサードパーティ通知一覧。
+- [`references/verification.md`](references/verification.md)（性能・ベンチマーク測定チェックリスト）：`cursor/plugins` `pstack` `skills/benchmark-checklist/SKILL.md`（`v0.15.51` / `3f7f415`, MIT, Copyright (c) 2026 Lauren Tan、MIT ライセンス全文は [`skills/blast-radius/LICENSE`](skills/blast-radius/LICENSE) を参照）。
 
 ## 確認・運用ルール
 

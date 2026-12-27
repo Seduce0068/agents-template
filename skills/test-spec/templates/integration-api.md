@@ -260,7 +260,7 @@ jobs:
       
       - name: Run Integration Tests
         env:
-          DATABASE_URL: postgresql://postgres:test@localhost:5432/testdb # betterleaks:allow ローカルCI用のダミー接続文字列
+          DATABASE_URL: postgresql://localhost:5432/testdb # ローカルCI用のダミーホスト例。認証情報は環境変数から注入
           REDIS_URL: redis://localhost:6379
           BASE_URL: http://localhost:3000
         run: |

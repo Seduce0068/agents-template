@@ -22,7 +22,7 @@ description: >-
 | 秘密情報ハードコード | `grep -rE "(api[_-]?key|secret|token|password)\s*="` | **Auto-Reject** | マッチ 0 件 |
 
 ### Stage 2: クロスレビュー（`cross-review` スキル / 敵対的統合）
-- 3視点並列実行（security / arch / ops）
+- 3視点並列実行（security / arch / ops）＋ `cross-review` Section 3 実行証明ゲート（親エージェントが隔離環境で再現・静的事実を検証）
 - **Critical/High あり → Auto-Reject（差し戻し）**
 - **Medium 以上 → 条件付き承認**（修正コミット必須、再ゲート通過までブロック）
 - **Low のみ → 承認**
@@ -225,6 +225,8 @@ ISO/IEC/IEEE 29119 シリーズに静的試験は含まれない。
 ISO/IEC 29119-2:2021 の TP5 は test strategy が静的試験も含み得ると
 注記するが，シリーズ自体は動的試験を対象とする。
 `review-flow` が生成するレビュー指摘は 20246 の枠組みで表現する。
+なお `cross-review` Section 3 の再現実行はレビュー指摘の真陽性を確認する局所検証であり、
+29119 に基づく体系的な動的試験（テスト設計・網羅実行）の責務は引き続き `test-spec` が担う。
 
 ## 開発側の安全実践 (NIST SP 800-218 SSDF)
 
@@ -320,7 +322,7 @@ FROM reviews GROUP BY author;
 
 ## 権限
 - `read`, `glob`, `grep` 全許可
-- `shell`: CIツール実行パターンのみ許可（`npm run *`, `cargo *`, `pytest`, `betterleaks`, `trufflehog`, `madge`, `gh`, `glab` 等）
+- `shell`: CIツールおよび Stage 2 再現検証用の隔離・許可済みテスト／静的解析ランナーのみ許可（`npm run *`, `cargo *`, `pytest`, `betterleaks`, `trufflehog`, `madge`, `gh`, `glab` 等。破壊的・外部通信コマンド禁止）
 - `write`: レポート・メトリクスDB出力先のみ
 - `subagent`: `cross-review` 実行のため許可
 - `webfetch`: CI/CD API 呼出しのため許可（GitHub/GitLab API）
