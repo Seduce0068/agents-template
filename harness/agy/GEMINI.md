@@ -42,8 +42,8 @@
 | 記憶・ナレッジ検索・知見/失敗記録 | `references/agent-memory.md`, `references/rag-usage.md`, `references/knowledge-management.md` |
 | MCP 操作/同期・Skill vs MCP 責務判断 | `references/mcp.md`, `references/skills-over-mcp.md` |
 | ツール・MCP・スキルの試用/本導入/アーカイブ | `references/tool-lifecycle.md` |
-| 参照文書の一覧・候補絞り込み（先読み索引） | `references/index.md` |
 | NotebookLM 投入・共有前 | `references/notebooklm-policy.md` |
+| 参照文書の一覧・候補絞り込み（先読み索引） | `references/index.md` |
 
 ## 0. 言語（最優先）
 

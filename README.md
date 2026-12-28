@@ -4,6 +4,38 @@
 
 本リポジトリはサニタイズ済みの配布用テンプレート（Tier 0 SSOT）です。秘密情報は含まれていませんが、作者環境の例示（パス・ツール名・モデル名等）は含まれます。
 
+## 正本と同期
+
+| 項目 | 内容 |
+| --- | --- |
+| 正本（Canonical） | `Seduce0068/agents`（private リポジトリ） |
+| 本リポジトリの位置づけ | 正本からホワイトリスト抽出・決定論的サニタイズを行った配布用スナップショット |
+| 最終同期日 | `2026-12-28`（正本 `AGENTS.md` 突合済み、自動同期ベース: `399aaab` / `2026-12-27`） |
+
+### 同期手順と差分チェック
+
+通常は自動同期パイプライン（`sync/public-update` PR）で正本からサニタイズ済み差分を取り込み、禁止パターン 0 件確認と `betterleaks` スキャンを通過させて反映します。手動で正本との差分確認・再生成を行う手順は次のとおりです。
+
+```bash
+# 1. 正本 AGENTS.md との差分を確認（意図的サニタイズ差分のみであることを確認）
+diff -u "${CANONICAL_AGENTS_DIR}/AGENTS.md" ./AGENTS.md
+
+# 2. AGENTS.md 更新時は harness/agy/GEMINI.md と構成図を再生成・検証
+rust-script bin/build-gemini-md.rs --agents-home .
+rust-script bin/build-gemini-md.rs --agents-home . --check
+rust-script bin/check-routes.rs --agents-home . --gemini-md harness/agy/GEMINI.md
+rust-script bin/gen-arch.rs --agents-home . --check
+
+# 3. 秘密情報スキャン
+betterleaks git --no-banner --redact
+```
+
+> **意図的なサニタイズ差分（正本 `AGENTS.md` との差異）**:
+>
+> - 非同梱の `archive/skills/index.md` ルーティング行を除外（公開テンプレートには退避アーカイブを含めないため）
+> - プライベートリポジトリ名を `<private-notes-repo>` へ置換
+> - `references/index.md` 等の索引表記を `bin/check-routes.rs` の 1 ホップ検証に合わせて明示化
+
 ## アーキテクチャ概要
 
 共通規約（`AGENTS.md`）・スキル（`skills/`）・リファレンス（`references/`）・MCP 定義例を単一正本として管理し、`bin/` の同期スクリプトで各ハーネスへ展開します。
