@@ -8,26 +8,32 @@
 
 | 項目 | 内容 |
 | --- | --- |
-| 正本（Canonical） | `Seduce0068/agents`（private リポジトリ） |
+| 正本（Canonical） | `<private-canonical-repo>`（private リポジトリ） |
 | 本リポジトリの位置づけ | 正本からホワイトリスト抽出・決定論的サニタイズを行った配布用スナップショット |
 | 最終同期日 | `2026-12-28`（正本 `AGENTS.md` 突合済み、自動同期ベース: `399aaab` / `2026-12-27`） |
 
 ### 同期手順と差分チェック
 
-通常は自動同期パイプライン（`sync/public-update` PR）で正本からサニタイズ済み差分を取り込み、禁止パターン 0 件確認と `betterleaks` スキャンを通過させて反映します。手動で正本との差分確認・再生成を行う手順は次のとおりです。
+通常は自動同期パイプライン（`sync/public-update` PR）で正本からサニタイズ済み差分を取り込み、
+禁止パターン 0 件確認と `betterleaks` スキャンを通過させて反映します。
+手動で正本との差分確認・再生成を行う手順は次のとおりです
+（`CANONICAL_AGENTS_DIR` は正本リポジトリのローカルパスを指す環境変数です）。
 
 ```bash
-# 1. 正本 AGENTS.md との差分を確認（意図的サニタイズ差分のみであることを確認）
+# 1. 正本 AGENTS.md との差分を確認（環境変数 CANONICAL_AGENTS_DIR を指定し、意図的サニタイズ差分のみであることを確認）
 diff -u "${CANONICAL_AGENTS_DIR}/AGENTS.md" ./AGENTS.md
 
-# 2. AGENTS.md 更新時は harness/agy/GEMINI.md と構成図を再生成・検証
+# 2. AGENTS.md 更新時は harness/agy/GEMINI.md と構成図を再生成
 rust-script bin/build-gemini-md.rs --agents-home .
+rust-script bin/gen-arch.rs --agents-home .
+
+# 3. 整合性・鮮度を検証（--check）
 rust-script bin/build-gemini-md.rs --agents-home . --check
 rust-script bin/check-routes.rs --agents-home . --gemini-md harness/agy/GEMINI.md
 rust-script bin/gen-arch.rs --agents-home . --check
 
-# 3. 秘密情報スキャン
-betterleaks git --no-banner --redact
+# 4. 秘密情報スキャン（.github/workflows/secret-scan.yml と同一設定）
+betterleaks git --no-banner --redact --config .betterleaks.toml .
 ```
 
 > **意図的なサニタイズ差分（正本 `AGENTS.md` との差異）**:
