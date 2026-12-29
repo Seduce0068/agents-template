@@ -31,7 +31,7 @@ status: stable
 
 ## `ragcore` の構成と基本コマンド
 
-実体は `~/document/deepseek-harness/default-workspace/rag_poc` にあり、リリースビルドが `~/.local/bin/ragcore` へ接続済み。
+実体は `<workspace>/rag_poc` にあり、リリースビルドが `~/.local/bin/ragcore` へ接続済み。
 
 ```bash
 # 1. 設定状態と接続先の確認（読み取り専用）

@@ -38,9 +38,9 @@ status: stable
 
 | タイマー / ジョブ | 周期 | 実行対象 |
 | --- | --- | --- |
-| `dsh-token-export.timer` | 10 秒ごと | `~/document/deepseek-harness/default-workspace/passkey-gateway/scripts/dsh-token-export.sh` |
-| `dsh-gate-guard.timer` | 15 秒ごと | `~/document/deepseek-harness/default-workspace/passkey-gateway/scripts/gate-guard.sh` |
-| `dsh-passkey-watchdog.timer` | 2 分ごと | `~/document/deepseek-harness/default-workspace/passkey-gateway/scripts/watchdog.sh` |
+| `dsh-token-export.timer` | 10 秒ごと | `<workspace>/passkey-gateway/scripts/dsh-token-export.sh` |
+| `dsh-gate-guard.timer` | 15 秒ごと | `<workspace>/passkey-gateway/scripts/gate-guard.sh` |
+| `dsh-passkey-watchdog.timer` | 2 分ごと | `<workspace>/passkey-gateway/scripts/watchdog.sh` |
 | `antigravity-cli-daemon-reload.timer` | 15 分ごと | `~/.local/bin/agy-daemon-reload.rs` |
 | `dsh-agy-usage.timer` | 6 時間ごと (`00,06,12,18:00`) | `~/.config/opencode/scripts/agy-usage-log.py` |
 | `dsh-health-report.timer` | 毎日 `07:30` | `~/.dsh/scripts/health-report.sh` |
@@ -55,17 +55,17 @@ status: stable
 
 | タイマー | 周期 | 実行対象 |
 | --- | --- | --- |
-| `dsh-config-audit.timer` | 毎日 `08:30` | `~/document/deepseek-harness/default-workspace/passkey-gateway/scripts/config-audit.sh` |
+| `dsh-config-audit.timer` | 毎日 `08:30` | `<workspace>/passkey-gateway/scripts/config-audit.sh` |
 | `dsh-behavioral-evals.timer` | 毎週日曜 `08:00` | `~/.dsh/scripts/behavioral-evals.sh`（`agy` 5 ケース回帰評価） |
-| `dsh-backup-verify.timer` | 毎週月曜 `05:00` | `~/document/deepseek-harness/default-workspace/passkey-gateway/scripts/verify-backup.sh` |
-| `dsh-security-scan.timer` | 毎週月曜 `06:00` | `~/document/deepseek-harness/default-workspace/passkey-gateway/scripts/security-scan-home.sh` |
-| `dsh-selftest.timer` | 毎週月曜 `06:40` | `~/document/deepseek-harness/default-workspace/passkey-gateway/scripts/selftest.sh` |
-| `ai-env-signal-weekly.timer` | 毎週月曜 `08:00` | `~/document/deepseek-harness/default-workspace/passkey-gateway/scripts/ai-env-signal-scan.py` |
-| `dsh-ai-env-signals.timer` | 毎週月曜 `08:10` | `~/document/deepseek-harness/default-workspace/passkey-gateway/tools/ai-env/target/release/ai-env signals` |
-| `security-review-weekly.timer` | 毎週月曜 `09:00` | `~/document/deepseek-harness/default-workspace/passkey-gateway/scripts/security-review-weekly.py` |
-| `dsh-github-inventory.timer` | 毎週月曜 `09:00` | `~/document/deepseek-harness/default-workspace/passkey-gateway/scripts/github-inventory.sh` |
-| `dsh-advisory-check.timer` | 毎月 1 日 `07:00` | `~/document/deepseek-harness/default-workspace/passkey-gateway/scripts/advisory-check.sh` |
-| `ai-env-review-monthly.timer` | 毎月第 1 月曜 `10:00` | `~/document/deepseek-harness/default-workspace/passkey-gateway/scripts/ai-env-inventory.py` |
+| `dsh-backup-verify.timer` | 毎週月曜 `05:00` | `<workspace>/passkey-gateway/scripts/verify-backup.sh` |
+| `dsh-security-scan.timer` | 毎週月曜 `06:00` | `<workspace>/passkey-gateway/scripts/security-scan-home.sh` |
+| `dsh-selftest.timer` | 毎週月曜 `06:40` | `<workspace>/passkey-gateway/scripts/selftest.sh` |
+| `ai-env-signal-weekly.timer` | 毎週月曜 `08:00` | `<workspace>/passkey-gateway/scripts/ai-env-signal-scan.py` |
+| `dsh-ai-env-signals.timer` | 毎週月曜 `08:10` | `<workspace>/passkey-gateway/tools/ai-env/target/release/ai-env signals` |
+| `security-review-weekly.timer` | 毎週月曜 `09:00` | `<workspace>/passkey-gateway/scripts/security-review-weekly.py` |
+| `dsh-github-inventory.timer` | 毎週月曜 `09:00` | `<workspace>/passkey-gateway/scripts/github-inventory.sh` |
+| `dsh-advisory-check.timer` | 毎月 1 日 `07:00` | `<workspace>/passkey-gateway/scripts/advisory-check.sh` |
+| `ai-env-review-monthly.timer` | 毎月第 1 月曜 `10:00` | `<workspace>/passkey-gateway/scripts/ai-env-inventory.py` |
 | `dsh-lean-verify.timer` | 毎日 `05:30` | `~/.config/opencode/scripts/lean-verify.sh` |
 
 ### 3. バックアップ・更新・同期・収集
@@ -79,7 +79,7 @@ status: stable
 | `auto-update-user.timer` | 毎日 `02:45` | `~/.local/share/auto-update/auto-update-user.rs` |
 | `auto-update-system.timer` | 毎日 `02:10` | `/usr/local/sbin/auto-update-system` |
 | `repo-deps-update.timer` | 毎日 `04:20` | `~/.local/share/repo-deps-auto/repo-deps-update --apply` |
-| `dsh-backup-offsite.timer` | 毎日 `04:00` | `~/document/deepseek-harness/default-workspace/passkey-gateway/scripts/backup-offsite.sh` |
+| `dsh-backup-offsite.timer` | 毎日 `04:00` | `<workspace>/passkey-gateway/scripts/backup-offsite.sh` |
 | `dsh-backup-r2.timer` | 毎日 `04:40` | `~/.dsh/scripts/backup-r2.sh` |
 | `public-sync.timer` | 毎日 `04:30` | `public-sync --manifest ~/agent-hub/config/public-sync-manifest.toml`（agent-hub） |
 | `dsh-backup-gdrive.timer` | 毎日 `04:50` | `~/.config/opencode/scripts/backup-gdrive.sh` |

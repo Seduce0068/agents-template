@@ -21,6 +21,7 @@
 
 use std::collections::BTreeMap;
 use std::env;
+use std::ffi::OsStr;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -95,12 +96,25 @@ fn parse_args(args: &[String]) -> Result<CliConfig, String> {
     })
 }
 
+fn resolve_home_from(home: Option<&OsStr>, userprofile: Option<&OsStr>) -> Option<PathBuf> {
+    home.filter(|v| !v.is_empty())
+        .or_else(|| userprofile.filter(|v| !v.is_empty()))
+        .map(PathBuf::from)
+}
+
+fn home_dir() -> Option<PathBuf> {
+    resolve_home_from(
+        env::var_os("HOME").as_deref(),
+        env::var_os("USERPROFILE").as_deref(),
+    )
+}
+
 fn default_agents_home() -> PathBuf {
     if Path::new("AGENTS.md").is_file() && Path::new("skills").is_dir() {
         return PathBuf::from(".");
     }
-    if let Ok(home) = env::var("HOME") {
-        let candidate = PathBuf::from(home).join(".agents");
+    if let Some(home) = home_dir() {
+        let candidate = home.join(".agents");
         if candidate.join("AGENTS.md").is_file() {
             return candidate;
         }
@@ -1250,6 +1264,22 @@ mod tests {
         assert!(html.contains("viewport-fit=cover"));
         assert!(html.contains("createElementNS"));
         assert!(html.contains("modeListBtn"));
+    }
+
+    #[test]
+    fn resolve_home_falls_back_to_userprofile() {
+        assert_eq!(
+            resolve_home_from(Some(OsStr::new("")), Some(OsStr::new("C:\\Users\\alice"))),
+            Some(PathBuf::from("C:\\Users\\alice"))
+        );
+        assert_eq!(
+            resolve_home_from(
+                Some(OsStr::new("/home/alice")),
+                Some(OsStr::new("C:\\Users\\alice"))
+            ),
+            Some(PathBuf::from("/home/alice"))
+        );
+        assert_eq!(resolve_home_from(None, None), None);
     }
 }
 

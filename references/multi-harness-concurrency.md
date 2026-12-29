@@ -52,7 +52,7 @@ status: "approved"
    - **GitHub ラベル補助**: Issue / PR に `claimed:<harness>` または `reviewing:<harness>` が付いており、
      `updatedAt` が直近（目安 45 分以内）の場合も重複着手しない。
      `<harness>` の正規列挙は既存 CI（`pr-harness-guard`）と同一の
-     `dsh` / `agy` / `opencode` / `gemini` / `human` とする。
+     `dsh` / `agy` / `opencode` / `gemini` / `human` / `bot` / `claude` とする。
      ラベル未作成リポジトリでは初回前に `gh label create 'claimed:<harness>' --repo <owner>/<repo>` で作成する。
 3. **ベース鮮度の確認**:
    着手前に必ず `git fetch origin` を実行し、最新の既定ブランチ（`origin/master` または `origin/main`）から
@@ -124,7 +124,7 @@ worktree の自動作成は、サンドボックス外のホスト側プロセ�
 アクティブな個人リポジトリでは、以下の Branch Protection 設定を目標基準とする。
 ただし現行（2026-12-15 実測）はいずれのリポジトリにも適用されていない。
 
-- `<owner>/agents-template`（public）: Branch Protection 未設定・rulesets なし。
+- `<owner>/agents-template`（PRIVATE）: Branch Protection 未設定・rulesets なし。
 - `<owner>/<private-notes-repo>`（private / free）:
   protection API が 403（public 化か GitHub Pro が必要）となり設定自体が不可能。
 

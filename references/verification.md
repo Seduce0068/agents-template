@@ -19,6 +19,11 @@ tags:
 6. 採用した指摘を修正したら影響する検証を再実行し、終了時に結果を要約する。
 
 - コマンド名を推測せず、プロジェクトで定義済みのコマンドを使う。
+- `~/.agents`（`<owner>/agents-template`）で PR を開く前は、必須ローカルゲートとして
+  `rust-script bin/check.rs --pre-pr`（別名 `--ci`）を実行し、`.github/workflows/docs.yml` の全項目
+  （`.markdownlint.jsonc` による `AGENTS.md` / `references/*.md` 検査、`build-gemini-md --check`、
+  `check-routes --gemini-md harness/agy/GEMINI.md`、`gen-arch --check`、`check-skills --strict-dups`、
+  `check-gates --all`、`rustfmt --check` / `rustc --test`）をローカルで一括通過させる。
 - 文書のみの変更では compile/lint/test を省略し、Markdown検証とリンク確認を行う。生成物や設定変更はそれぞれの専用検証を使う。
 - AI review は補助的なゲートであり、compile/lint/test の代替にしない。
 - AI review の指摘は仮説として扱い、現行コード・実際の制御フロー・テストで事実確認する。誤検知は根拠を記録して却下し、提案を無条件に適用しない。

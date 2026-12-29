@@ -12,7 +12,7 @@ description: Cloudflare の設定確認・監査を読み取り専用で行う�
 
 ## 読み取り専用の確認コマンド例
 
-CLI ラッパー `~/.local/bin/cf-api`（実体: `~/document/deepseek-harness/default-workspace/passkey-gateway/scripts/cf-api.sh`）を使用する。
+CLI ラッパー `~/.local/bin/cf-api`（実体: `<workspace>/passkey-gateway/scripts/cf-api.sh`）を使用する。
 トークンは `~/.config/cloudflare/api-token` から読み込まれるため、トークン値そのものは絶対に表示・ログ出力しないこと。
 
 ```bash
@@ -39,7 +39,7 @@ CLI ラッパー `~/.local/bin/cf-api`（実体: `~/document/deepseek-harness/de
 
 | ジョブ名 | スケジュール | 主な確認対象・ログ出力先 |
 | --- | --- | --- |
-| `dsh-config-audit` | 毎日 08:30 | `config-audit.sh` による設定監査（ログ: `~/document/deepseek-harness/default-workspace/passkey-gateway/docs/config-audit.log`） |
+| `dsh-config-audit` | 毎日 08:30 | `config-audit.sh` による設定監査（ログ: `<workspace>/passkey-gateway/docs/config-audit.log`） |
 | `security-review-weekly` | 毎週月曜 09:00 | WAF イベントの週次レビュー |
 | `dsh-security-scan` | 毎週月曜 06:00 | 秘密ファイル権限等のセキュリティスキャン |
 

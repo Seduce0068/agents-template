@@ -29,9 +29,12 @@
 
 use std::collections::BTreeSet;
 use std::env;
+use std::ffi::OsStr;
 use std::fs;
 use std::io::{self, Write};
+#[cfg(unix)]
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+#[cfg(unix)]
 use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus, Stdio};
@@ -72,11 +75,20 @@ fn p(path: &Path) -> String {
     path.to_string_lossy().into_owned()
 }
 
+fn resolve_home_from(home: Option<&OsStr>, userprofile: Option<&OsStr>) -> Option<PathBuf> {
+    home.filter(|v| !v.is_empty())
+        .or_else(|| userprofile.filter(|v| !v.is_empty()))
+        .map(PathBuf::from)
+}
+
 fn home_dir() -> PathBuf {
-    match env::var_os("HOME") {
-        Some(v) => PathBuf::from(v),
+    match resolve_home_from(
+        env::var_os("HOME").as_deref(),
+        env::var_os("USERPROFILE").as_deref(),
+    ) {
+        Some(v) => v,
         None => {
-            eprintln!("bootstrap.rs: HOME: unbound variable");
+            eprintln!("bootstrap.rs: HOME or USERPROFILE: unbound variable");
             std::process::exit(1);
         }
     }
@@ -101,31 +113,80 @@ fn take_value(argv: &[String], i: &mut usize) -> String {
 }
 
 fn exit_code(status: ExitStatus) -> i32 {
-    match status.code() {
-        Some(code) => code,
-        None => 128 + status.signal().unwrap_or(0),
+    if let Some(code) = status.code() {
+        return code;
+    }
+    #[cfg(unix)]
+    {
+        128 + status.signal().unwrap_or(0)
+    }
+    #[cfg(not(unix))]
+    {
+        1
     }
 }
 
 fn is_executable(path: &Path) -> bool {
-    match fs::metadata(path) {
-        Ok(m) => m.is_file() && (m.permissions().mode() & 0o111) != 0,
-        Err(_) => false,
+    #[cfg(unix)]
+    {
+        match fs::metadata(path) {
+            Ok(m) => m.is_file() && (m.permissions().mode() & 0o111) != 0,
+            Err(_) => false,
+        }
     }
+    #[cfg(not(unix))]
+    {
+        fs::metadata(path).map(|m| m.is_file()).unwrap_or(false)
+    }
+}
+
+#[cfg(any(windows, test))]
+fn candidate_executable_windows(dir: &Path, cmd: &str, pathext: Option<&OsStr>) -> bool {
+    if dir.join(cmd).is_file() {
+        return true;
+    }
+    let raw_exts = pathext
+        .filter(|v| !v.is_empty())
+        .map(|v| v.to_string_lossy().into_owned())
+        .unwrap_or_else(|| ".COM;.EXE;.BAT;.CMD".to_string());
+    let lower_cmd = cmd.to_ascii_lowercase();
+    raw_exts
+        .split(';')
+        .map(str::trim)
+        .filter(|e| !e.is_empty())
+        .any(|ext| {
+            let normalized = if ext.starts_with('.') {
+                ext.to_string()
+            } else {
+                format!(".{ext}")
+            };
+            !lower_cmd.ends_with(&normalized.to_ascii_lowercase())
+                && dir.join(format!("{cmd}{normalized}")).is_file()
+        })
 }
 
 /// `command -v` 相当。
 fn have(cmd: &str) -> bool {
-    if cmd.contains('/') {
+    if cmd.contains('/') || (cfg!(windows) && cmd.contains('\\')) {
         return is_executable(Path::new(cmd));
     }
     let path = env::var_os("PATH").unwrap_or_default();
-    env::split_paths(&path).any(|dir| is_executable(&dir.join(cmd)))
+    #[cfg(windows)]
+    {
+        let pathext = env::var_os("PATHEXT");
+        env::split_paths(&path)
+            .any(|dir| candidate_executable_windows(&dir, cmd, pathext.as_deref()))
+    }
+    #[cfg(not(windows))]
+    {
+        env::split_paths(&path).any(|dir| is_executable(&dir.join(cmd)))
+    }
 }
 
-/// `":$PATH:"` に `":<needle>:"` が含まれるか。
+/// `PATH` に `needle` が含まれるか。
 fn path_contains(path: &str, needle: &str) -> bool {
-    format!(":{}:", path).contains(&format!(":{}:", needle))
+    let target = Path::new(needle);
+    env::split_paths(path).any(|entry| entry == target)
 }
 
 /// コマンド置換相当（末尾改行を除去）。失敗時は空文字。
@@ -215,12 +276,13 @@ impl TempFile {
         let mut n: u32 = 0;
         loop {
             let candidate = dir.join(format!("bootstrap-{pid}-{nanos}-{n}.tmp"));
-            match fs::OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .mode(0o600)
-                .open(&candidate)
+            let mut opts = fs::OpenOptions::new();
+            opts.write(true).create_new(true);
+            #[cfg(unix)]
             {
+                opts.mode(0o600);
+            }
+            match opts.open(&candidate) {
                 Ok(_) => return Self { path: candidate },
                 Err(e) if e.kind() == io::ErrorKind::AlreadyExists => n += 1,
                 Err(e) => {
@@ -961,4 +1023,43 @@ fn main() {
         std::process::exit(1);
     }
     log(&format!("完了: {}", mode));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn resolve_home_falls_back_to_userprofile() {
+        assert_eq!(
+            resolve_home_from(Some(OsStr::new("")), Some(OsStr::new("C:\\Users\\alice"))),
+            Some(PathBuf::from("C:\\Users\\alice"))
+        );
+        assert_eq!(
+            resolve_home_from(
+                Some(OsStr::new("/home/alice")),
+                Some(OsStr::new("C:\\Users\\alice"))
+            ),
+            Some(PathBuf::from("/home/alice"))
+        );
+        assert_eq!(resolve_home_from(None, None), None);
+    }
+
+    #[test]
+    fn windows_pathext_lookup_finds_cmd_and_exe() {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir = env::temp_dir().join(format!(
+            "bootstrap_pathext_test_{}_{}",
+            std::process::id(),
+            nanos
+        ));
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("git.EXE"), b"").unwrap();
+        assert!(candidate_executable_windows(&dir, "git", None));
+        assert!(!candidate_executable_windows(&dir, "missing", None));
+        let _ = fs::remove_dir_all(&dir);
+    }
 }

@@ -4,7 +4,7 @@ description: ローカル RAG（ragcore CLI）でコーパスの投入・検索�
 ---
 # RAG（ragcore）
 
-`~/.local/bin/ragcore`（実体: `~/document/deepseek-harness/default-workspace/rag_poc/ragcore/target/release/ragcore`）を使う。
+`~/.local/bin/ragcore`（実体: `<workspace>/rag_poc/ragcore/target/release/ragcore`）を使う。
 
 ## いつ使うか
 

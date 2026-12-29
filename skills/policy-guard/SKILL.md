@@ -4,7 +4,7 @@ description: 破壊的操作・force push・秘密の誤コミット・公開リ
 ---
 # policy-guard（決定論ガードレール）
 
-`~/.local/bin/policy-guard`（rust-script、実体: `~/document/deepseek-harness/default-workspace/policy-guard/policy-guard.rs`）を使う。
+`~/.local/bin/policy-guard`（rust-script、実体: `<workspace>/policy-guard/policy-guard.rs`）を使う。
 Lean 4 で形式化したポリシー（`PolicyGuard.lean`）に基づいて可否を判定する。
 
 agy（Antigravity CLI）では `~/.gemini/config/hooks.json` の PreToolUse フックとして `agy-policy-hook` 経由で**自動実行**される。

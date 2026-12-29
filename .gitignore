@@ -1,5 +1,5 @@
 # 全スキルを Git で追跡する。外部導入スキルも実ファイルを版管理し、
-# 出典・ハッシュは .skill-lock.json / .copilot-for-azure-skills-manifest.json に記録する。
+# 出典・ハッシュは .skill-lock.json に記録する。
 
 # ツールのキャッシュ（Serena LSP のローカル状態）
 .serena/

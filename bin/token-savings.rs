@@ -27,6 +27,7 @@
 #![deny(warnings)]
 
 use std::env;
+use std::ffi::OsStr;
 use std::fs;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
@@ -46,8 +47,18 @@ struct Totals {
     sessions: u64,
 }
 
+fn resolve_home_from(home: Option<&OsStr>, userprofile: Option<&OsStr>) -> Option<PathBuf> {
+    home.filter(|v| !v.is_empty())
+        .or_else(|| userprofile.filter(|v| !v.is_empty()))
+        .map(PathBuf::from)
+}
+
 fn home() -> PathBuf {
-    env::var_os("HOME").map(PathBuf::from).unwrap_or_default()
+    resolve_home_from(
+        env::var_os("HOME").as_deref(),
+        env::var_os("USERPROFILE").as_deref(),
+    )
+    .unwrap_or_default()
 }
 
 fn collect(root: &Path, zstd: &mut Vec<PathBuf>, plain: &mut Vec<PathBuf>) {
@@ -263,5 +274,21 @@ mod tests {
         assert_eq!(totals.subagent_sessions, 1);
         assert_eq!(totals.input_tokens, 600);
         assert_eq!(totals.subagent_input_tokens, 100);
+    }
+
+    #[test]
+    fn resolve_home_falls_back_to_userprofile() {
+        assert_eq!(
+            resolve_home_from(Some(OsStr::new("")), Some(OsStr::new("C:\\Users\\alice"))),
+            Some(PathBuf::from("C:\\Users\\alice"))
+        );
+        assert_eq!(
+            resolve_home_from(
+                Some(OsStr::new("/home/alice")),
+                Some(OsStr::new("C:\\Users\\alice"))
+            ),
+            Some(PathBuf::from("/home/alice"))
+        );
+        assert_eq!(resolve_home_from(None, None), None);
     }
 }

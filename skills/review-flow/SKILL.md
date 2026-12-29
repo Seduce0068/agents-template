@@ -29,9 +29,19 @@ description: >-
 - 期限: 非同期エージェントでは適用しない（自動キャンセル時のみ）。
 - **敵対的ルール**: 同一指摘が 2 回以上繰り返される → Auto-Reject（学習不足とみなす）
 
+### Minor-Fix Fast-Path（小規模修正の直行レビュー）
+- 低リスクでセキュリティ / 認証 / 決済 / データ破壊・公開境界を含まない小規模な局所修正は、
+  安価なハーネス（例: `dsh`）が修正し、リポジトリ標準のローカルゲート＋CI を通過した場合、
+  3 エージェント `cross-review` swarm を起動せず、別ハーネスが差分を直接レビューしてマージできる。
+- この経路でも Stage 1 再ゲートと `Author-Harness` 申告は必須。作成ハーネス自身は承認・マージしない。
+
 ### Stage 3: 承認・マージ（リスク階層）
-- 個人リポジトリ（単独運用）: Stage 1 + Stage 2 通過で**自己承認**しマージ可。
-  結果を `review-report.md` と最終回答に記録する。
+- 全リポジトリ共通: PR 本文の `Author-Harness` と承認・マージするハーネスは異なること
+  （`Author-Harness` != 承認・マージ担当ハーネス）。作成ハーネス自身による自己承認・自己マージは禁止。
+  `Author-Harness` は独立行に `Author-Harness: <dsh|agy|opencode|gemini|human|bot|claude>` で記載する
+  （別名・バッククォート・箇条書き・括弧追記は禁止。モデル名や環境は `Author-Model:` / `Author-Env:` へ分離）。
+- 個人リポジトリ（単独運用）も例外ではない。Stage 1 + Stage 2（または Minor-Fix Fast-Path）通過後に
+  別ハーネスが承認・マージし、結果を `review-report.md` と最終回答に記録する。
 - High/Critical（セキュリティ・認証・決済・データ破壊・外部公開）: **ユーザーの明示承認を必須**。
 - チーム/共有リポジトリ: コードオーナー全員 +（Critical時）セキュリティオーナーの承認
   （最低 2 名の LGTM）を維持する。
@@ -116,9 +126,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
+          persist-credentials: false
       
       - name: Setup tools
         run: |
@@ -197,9 +208,8 @@ opencode run "/review-flow gate-check 123 --json" > gate-result.json
 | --- | --- | --- |
 | Stage 1 で 1 件でも失敗 | **即座に Reject** | 品質基準未達 |
 | Stage 2 で Critical/High 指摘 | **即座に Reject** | 設計/セキュリティ欠陥 |
-| Stage 2 期限超過（24h） | **Auto-Reject** | レビュー遅延=品質リスク |
 | 同一指摘 2 回目 | **Auto-Reject** | 改善ループ不全 |
-| 単独承認（チームリポジトリのみ） | **Reject** | 相互確認不足 |
+| 同一ハーネスによる自己承認・自己マージ | **Reject** | 相互確認不足 |
 | Stage 3 再ゲート失敗 | **Reject** | リグレッション混入 |
 
 ### バイアス排除ルール
@@ -322,7 +332,9 @@ FROM reviews GROUP BY author;
 
 ## 権限
 - `read`, `glob`, `grep` 全許可
-- `shell`: CIツールおよび Stage 2 再現検証用の隔離・許可済みテスト／静的解析ランナーのみ許可（`npm run *`, `cargo *`, `pytest`, `betterleaks`, `trufflehog`, `madge`, `gh`, `glab` 等。破壊的・外部通信コマンド禁止）
+- `shell`:
+  - Stage 1 / PR 操作（CI・API ツール用途）: 許可済み CI/CLI ツールのみ（`npm run *`, `cargo *`, `pytest`, `betterleaks`, `trufflehog`, `madge`, `gh`, `glab` 等）
+  - Stage 2 再現検証（`cross-review` Section 3）: 使い捨て worktree / 隔離サンドボックス内で秘密情報なし・外部通信禁止の読み取り／テスト／静的解析ランナーのみ許可（破壊的・外部通信コマンドおよび `gh`/`glab` 等の API 呼出し禁止）
 - `write`: レポート・メトリクスDB出力先のみ
 - `subagent`: `cross-review` 実行のため許可
 - `webfetch`: CI/CD API 呼出しのため許可（GitHub/GitLab API）

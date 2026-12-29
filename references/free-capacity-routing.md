@@ -6,7 +6,7 @@
 ## オーケストレーター
 
 設計・分解は Gemini（Task + Gemini 4 Neon / Antigravity Neon）を第一候補にする。
-`gemini-proxy.py relay --surface task --profile orchestrator` で、作業 package と
+`gemini-proxy.rs relay --surface task --profile orchestrator` で、作業 package と
 担当 worker を出させる。親（Go）は実行・統合・最終検証を担う。
 Claude の役割と GPT の採否は未定。
 
@@ -53,11 +53,11 @@ Claude の役割と GPT の採否は未定。
 
 | 作業 | 逃がし先 |
 | --- | --- |
-| 調査・下書き | Gemini アプリの **Task + Gemini 4 Neon**（`gemini-proxy.py relay --surface task`） |
-| ローカルコード | Antigravity CLI（`gemini-proxy.py run --route antigravity --cwd ...`） |
+| 調査・下書き | Gemini アプリの **Task + Gemini 4 Neon**（`gemini-proxy.rs relay --surface task`） |
+| ローカルコード | Antigravity CLI（`gemini-proxy.rs run --route antigravity --cwd ...`） |
 | GPU・ノートブック | Colab の `agy`（AI Pro の compute units） |
-| 画像・GUI 無料枠 | DeepAI Code（`deepai-relay.py`、人手リレー） |
-| 短いテキスト処理 | Gemini API（`gemini-proxy.py run --route api` / `worker-dispatch --profile gemini-api`、Tier 1 GCP クレジット） |
+| 画像・GUI 無料枠 | DeepAI Code（`deepai-relay.rs`、人手リレー） |
+| 短いテキスト処理 | Gemini API（`gemini-proxy.rs run --route api` / `worker-dispatch --profile gemini-api`、Tier 1 GCP クレジット） |
 | Colab GPU ローカル LLM | `colab-llm start` + `worker-dispatch --profile colab-llm`（使用後は `colab-llm stop`） |
 
 ## 実測メモ
@@ -70,8 +70,6 @@ Claude の役割と GPT の採否は未定。
 - DSH headless は `~/.config/opencode/scripts/dsh-task.rs` で呼ぶ。
   `DSH_PROFILE` / `DSH_JSON` / `DSH_TIMEOUT` を取る。headless の agent preset は
   未活性なので、レビューは opencode の無料ワーカーへ。
-- DSH の `trial` は 2026-12-05 時点で 120 秒応答なし。`agentrouter` は
-  headless アプリではない。無料の DSH 経路は未確立。
 
 ## Gemini Task 補完と `agy` 枠監視メモ（2026-12-09 追記）
 

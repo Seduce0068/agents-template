@@ -1,6 +1,6 @@
 # Third-Party Licenses（外部導入スキルのライセンス一覧）
 
-本リポジトリ本体は [AGPL-3.0](LICENSE) で公開しています。`skills/`（および退避済みの `skills-archive/`）配下には、再現性とオフライン検証のため外部リポジトリ由来のスキル実ファイルを同梱しています（`.skill-lock.json` 管理下のスキルは出典とハッシュを記録し、個別導入スキルは各スキル配下の `LICENSE` ファイルに著作権表示・ライセンス条文を同梱しています）。
+本リポジトリ本体は [AGPL-3.0](LICENSE) で公開しています。`skills/`（および退避済みの `archive/skills/`）配下には、再現性とオフライン検証のため外部リポジトリ由来のスキル実ファイルを同梱しています（`.skill-lock.json` 管理下のスキルは出典とハッシュを記録し、個別導入スキルは各スキル配下の `LICENSE` ファイルに著作権表示・ライセンス条文を同梱しています）。
 
 ## 1. `.skill-lock.json` 管理下の外部スキル
 
@@ -8,7 +8,6 @@
 
 | 出典リポジトリ | 導入スキル数 | SPDX ライセンス |
 | :--- | ---: | :--- |
-| `microsoft/azure-skills` | 29 | MIT |
 | `tavily-ai/official-workflows` | 6 | MIT |
 | `tavily-ai/skills` | 6 | MIT |
 | `GoogleChrome/modern-web-guidance` | 1 | Apache-2.0 |

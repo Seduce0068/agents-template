@@ -4,12 +4,12 @@
 //! 検査内容:
 //! 1. `skills/<name>/SKILL.md` の存在、YAML frontmatter、`name` 一致、`description` 必須
 //! 2. `skills/<name>/SKILL.md` 内の相対 Markdown リンク切れ（コードフェンス・インラインコード外）
-//! 3. `skills/`・`skills-azure/`・`skills-archive/` 間の重複スキル数と内容乖離の監査
+//! 3. `skills/`・`archive/skills/` 間の重複スキル数と内容乖離の監査
 //!    (`--max-overlap N` で増加防止のラチェット、`--strict-dups` で重複0強制)
 //!
 //! 使い方:
 //!   rustc --edition 2024 .github/scripts/check-skills.rs -o /tmp/check-skills
-//!   /tmp/check-skills --agents-home . --max-overlap 22
+//!   /tmp/check-skills --agents-home . --strict-dups
 //!
 //! ```cargo
 //! [package]
@@ -37,9 +37,7 @@ struct AuditReport {
     skill_count: usize,
     frontmatter_errors: Vec<String>,
     broken_links: Vec<String>,
-    overlap_azure: BTreeMap<String, bool>, // name -> SKILL.md identical to skills/
     overlap_archive: BTreeMap<String, bool>, // name -> SKILL.md identical to skills/
-    three_way: Vec<String>,
     unique_overlaps: BTreeSet<String>,
 }
 
@@ -222,11 +220,9 @@ fn is_external_or_anchor(target: &str) -> bool {
 fn audit_repo(agents_home: &Path) -> AuditReport {
     let mut report = AuditReport::default();
     let skills_root = agents_home.join("skills");
-    let azure_root = agents_home.join("skills-azure");
-    let archive_root = agents_home.join("skills-archive");
+    let archive_root = agents_home.join("archive").join("skills");
 
     let skills = list_skill_dirs(&skills_root);
-    let azure = list_skill_dirs(&azure_root);
     let archive = list_skill_dirs(&archive_root);
     report.skill_count = skills.len();
 
@@ -285,15 +281,6 @@ fn audit_repo(agents_home: &Path) -> AuditReport {
         }
     }
 
-    for name in skills.intersection(&azure) {
-        let c1 = fs::read(skills_root.join(name).join("SKILL.md")).ok();
-        let c2 = fs::read(azure_root.join(name).join("SKILL.md")).ok();
-        report
-            .overlap_azure
-            .insert(name.clone(), c1.is_some() && c1 == c2);
-        report.unique_overlaps.insert(name.clone());
-    }
-
     for name in skills.intersection(&archive) {
         let c1 = fs::read(skills_root.join(name).join("SKILL.md")).ok();
         let c3 = fs::read(archive_root.join(name).join("SKILL.md")).ok();
@@ -301,12 +288,6 @@ fn audit_repo(agents_home: &Path) -> AuditReport {
             .overlap_archive
             .insert(name.clone(), c1.is_some() && c1 == c3);
         report.unique_overlaps.insert(name.clone());
-    }
-
-    for name in &report.unique_overlaps {
-        if azure.contains(name) && archive.contains(name) {
-            report.three_way.push(name.clone());
-        }
     }
 
     report
@@ -354,7 +335,6 @@ fn main() -> ExitCode {
         }
     }
 
-    let azure_div = report.overlap_azure.values().filter(|&&eq| !eq).count();
     let archive_div = report.overlap_archive.values().filter(|&&eq| !eq).count();
     let unique_count = report.unique_overlaps.len();
 
@@ -365,32 +345,24 @@ fn main() -> ExitCode {
     };
 
     if unique_count == 0 {
-        println!(
-            "OK [OVERLAP] 0 overlapping skills across skills/, skills-azure/, skills-archive/"
-        );
+        println!("OK [OVERLAP] 0 overlapping skills across skills/, archive/skills/");
     } else if let Some(max_allowed) = limit {
         if unique_count > max_allowed {
             failed = true;
             println!(
-                "NG [OVERLAP] {unique_count} overlapping skills exceed --max-overlap {max_allowed} (skills-azure={}, diverged={azure_div}; skills-archive={}, diverged={archive_div}; 3-way={})",
-                report.overlap_azure.len(),
+                "NG [OVERLAP] {unique_count} overlapping skills exceed --max-overlap {max_allowed} (archive={}, diverged={archive_div})",
                 report.overlap_archive.len(),
-                report.three_way.len()
             );
         } else {
             println!(
-                "WARN [OVERLAP] {unique_count}/{max_allowed} overlapping skills within ratchet (skills-azure={}, diverged={azure_div}; skills-archive={}, diverged={archive_div}; 3-way={})",
-                report.overlap_azure.len(),
+                "WARN [OVERLAP] {unique_count}/{max_allowed} overlapping skills within ratchet (archive={}, diverged={archive_div})",
                 report.overlap_archive.len(),
-                report.three_way.len()
             );
         }
     } else {
         println!(
-            "WARN [OVERLAP] {unique_count} overlapping skills (skills-azure={}, diverged={azure_div}; skills-archive={}, diverged={archive_div}; 3-way={})",
-            report.overlap_azure.len(),
+            "WARN [OVERLAP] {unique_count} overlapping skills (archive={}, diverged={archive_div})",
             report.overlap_archive.len(),
-            report.three_way.len()
         );
     }
 
@@ -466,20 +438,17 @@ mod tests {
     }
 
     #[test]
-    fn detects_two_way_and_three_way_overlaps_and_divergence() {
+    fn detects_overlap_and_divergence_between_skills_and_archive() {
         let root = make_temp_dir("overlaps");
         let base = "---\nname: azure-demo\ndescription: demo\n---\nBody v1\n";
         let diverged = "---\nname: azure-demo\ndescription: demo\n---\nBody v2\n";
 
         write(&root.join("skills/azure-demo/SKILL.md"), base);
-        write(&root.join("skills-azure/azure-demo/SKILL.md"), diverged);
-        write(&root.join("skills-archive/azure-demo/SKILL.md"), base);
+        write(&root.join("archive/skills/azure-demo/SKILL.md"), diverged);
 
         let report = audit_repo(&root);
         assert_eq!(report.unique_overlaps.len(), 1);
-        assert_eq!(report.three_way, vec!["azure-demo".to_string()]);
-        assert_eq!(report.overlap_azure.get("azure-demo"), Some(&false));
-        assert_eq!(report.overlap_archive.get("azure-demo"), Some(&true));
+        assert_eq!(report.overlap_archive.get("azure-demo"), Some(&false));
 
         let _ = fs::remove_dir_all(&root);
     }

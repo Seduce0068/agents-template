@@ -8,6 +8,8 @@ filter.matchesAny(attributes["path"], [`(?:^|/)generated/`, `(?:^|/)\.serena/`])
 # Externally installed skills ship documentation examples with placeholder
 # credentials. Skip only the known placeholder shapes inside those skill trees;
 # personal skills and all other files are scanned with the default rules.
+# The Azure/archive path patterns are kept for full-history scans of commits
+# that still contain the removed Azure skill archives and their placeholders.
 filter = '''
 filter.matchesAny(attributes["path"], [
   `(?:^|/)skills(?:-(?:azure|archive))?/azure-[^/]+/`,

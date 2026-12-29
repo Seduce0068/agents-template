@@ -78,7 +78,7 @@ status: draft
 - 採点用スクリプト: `~/.config/opencode/scripts/jev-score.py <files|dirs>`。
   `keep` / `kind` / `expand` / `quality` を TSV か JSON で返し、結果を
   `~/.cache/jev-score/` にキャッシュする。PoC の実測は
-  `document/deepseek-harness/default-workspace/docs/jev-scoring-poc-2026-12-05.md`。
+  `<workspace>/docs/jev-scoring-poc-2026-12-05.md`。
 - **UA 必須**: `Python-urllib` の既定 User-Agent は Cloudflare が 1010 で拒否する。
   `User-Agent: opencode/1.0` などを明示する（curl は既定で通る）。
 
@@ -407,7 +407,7 @@ colab stop -s gpu
 - Gemini アプリへ渡す調査・下書きは **Task モード + Gemini 4 Neon** を既定にする。
   `gemini-proxy.py relay --surface task` が、Neon を選んで Task に切り替える前提の
   バッチを作る。通常のチャットは `--surface app` のまま。
-- 実測と使い方: `document/deepseek-harness/default-workspace/docs/gemini-prompt-proxy-2026-12-05.md`。
+- 実測と使い方: `<workspace>/docs/gemini-prompt-proxy-2026-12-05.md`。
 
 ## ZCode
 

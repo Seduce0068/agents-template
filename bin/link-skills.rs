@@ -13,16 +13,49 @@
 #![deny(warnings)]
 
 use std::env;
+use std::ffi::OsStr;
 use std::fs;
+use std::io;
+#[cfg(unix)]
 use std::os::unix::fs::{symlink, PermissionsExt};
-use std::path::PathBuf;
+#[cfg(windows)]
+use std::os::windows::fs::symlink_dir;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+fn resolve_home_from(home: Option<&OsStr>, userprofile: Option<&OsStr>) -> Option<PathBuf> {
+    home.filter(|v| !v.is_empty())
+        .or_else(|| userprofile.filter(|v| !v.is_empty()))
+        .map(PathBuf::from)
+}
+
+fn create_dir_link(src: &Path, dst: &Path) -> io::Result<()> {
+    #[cfg(unix)]
+    {
+        symlink(src, dst)
+    }
+    #[cfg(windows)]
+    {
+        symlink_dir(src, dst)
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        let _ = (src, dst);
+        Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            "directory symlink is unsupported on this platform",
+        ))
+    }
+}
+
 fn main() -> ExitCode {
-    let home = match env::var_os("HOME").filter(|v| !v.is_empty()) {
-        Some(v) => PathBuf::from(v),
+    let home = match resolve_home_from(
+        env::var_os("HOME").as_deref(),
+        env::var_os("USERPROFILE").as_deref(),
+    ) {
+        Some(v) => v,
         None => {
-            eprintln!("link-skills.rs: HOME is not set or empty");
+            eprintln!("link-skills.rs: HOME or USERPROFILE is not set or empty");
             return ExitCode::FAILURE;
         }
     };
@@ -36,6 +69,7 @@ fn main() -> ExitCode {
             eprintln!("link-skills.rs: {}: {}", t.display(), e);
             return ExitCode::FAILURE;
         }
+        #[cfg(unix)]
         if let Err(e) = fs::set_permissions(t, fs::Permissions::from_mode(0o700)) {
             eprintln!("link-skills.rs: {}: {}", t.display(), e);
             return ExitCode::FAILURE;
@@ -60,13 +94,19 @@ fn main() -> ExitCode {
                 skipped += 1;
                 continue;
             }
-            if let Err(e) = symlink(&s, &dst) {
+            if let Err(e) = create_dir_link(&s, &dst) {
                 eprintln!(
                     "link-skills.rs: {} -> {}: {}",
                     s.display(),
                     dst.display(),
                     e
                 );
+                #[cfg(windows)]
+                if e.kind() == io::ErrorKind::PermissionDenied || e.raw_os_error() == Some(1314) {
+                    eprintln!(
+                        "link-skills.rs: hint: enable Windows Developer Mode or run with SeCreateSymbolicLinkPrivilege"
+                    );
+                }
                 return ExitCode::FAILURE;
             }
             created += 1;
@@ -79,4 +119,25 @@ fn main() -> ExitCode {
         println!("{}: {} entries", t.display(), entries);
     }
     ExitCode::SUCCESS
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn resolve_home_falls_back_to_userprofile_and_skips_empty() {
+        assert_eq!(
+            resolve_home_from(Some(OsStr::new("")), Some(OsStr::new("C:\\Users\\alice"))),
+            Some(PathBuf::from("C:\\Users\\alice"))
+        );
+        assert_eq!(
+            resolve_home_from(
+                Some(OsStr::new("/home/alice")),
+                Some(OsStr::new("C:\\Users\\alice"))
+            ),
+            Some(PathBuf::from("/home/alice"))
+        );
+        assert_eq!(resolve_home_from(None, None), None);
+    }
 }

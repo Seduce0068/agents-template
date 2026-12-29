@@ -39,7 +39,7 @@ description: >-
 
 日本法令の改正経緯は、全法令を git 履歴にした `houritsu` で追える。
 ローカルクローン:
-`~/document/deepseek-harness/default-workspace/work/houritsu`。
+`<workspace>/work/houritsu`。
 
 - 1法令1ファイル、1改正の施行が1コミット。
 - パスは `laws/<種別>/<法令IDの先頭3文字>/<e-Gov 法令ID>.md`。

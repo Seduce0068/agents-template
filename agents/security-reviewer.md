@@ -60,7 +60,8 @@ access: read-only
 
 **Issue:** 具体的な問題説明
 **Impact:** 攻撃シナリオ・影響範囲
-**Evidence:** 該当コード抜粋
+**Evidence (`static_proof`):** 該当コード抜粋
+**Evidence Cmd (`evidence_cmd`):** 親エージェントが隔離環境で実行する候補再現コマンド（構造的指摘・docs-only 等は `null`）
 **Remediation:** 修正案・推奨ライブラリ・設定例
 **References:** CWE/OWASP/関連ドキュメントリンク
 
