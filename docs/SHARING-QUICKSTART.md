@@ -178,6 +178,7 @@ sudo tailscale up --ssh
 
 2. **MagicDNS を確認**: Tailscale 管理画面で MagicDNS を有効にしておくと、IP アドレス（`100.x.y.z`）の代わりにホスト名（例: `my-pc`）で接続できます。
 3. **別 PC から接続**: 同じアカウントでログインした別 PC から `ssh <user>@<pc-hostname>` などで自宅 PC に繋ぎ、OpenCode や Git 管理文書をそのまま操作できます。
+4. **IPv6 の活用（モバイル回線・固定回線の双方で使える場合）**: 日本の固定回線（IPoE / MAP-E / DS-Lite 等）やモバイル回線では IPv4 が CGNAT 背後になり中継（DERP）経由になりがちですが、**双方で IPv6 が有効な環境なら Tailscale が IPv6 経由の直接接続（Direct）を自動確立しやすく**、低遅延で安定します（接続後に `tailscale status` で `direct` 表示を確認可能）。自宅 PC のグローバル IPv6 アドレスへ SSH 等を直接外部公開するのではなく、**Tailscale の下回り経路として IPv6 を活かす**方がファイアウォールを閉じたまま運用でき安全です。
 
 ### 2. スマホ側（任意）と AdGuard 等の VPN 競合回避
 
