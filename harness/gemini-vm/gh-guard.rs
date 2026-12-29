@@ -8,6 +8,7 @@
 
 use std::env;
 use std::fs;
+#[cfg(unix)]
 use std::os::unix::process::CommandExt;
 use std::process::{Command, ExitCode};
 
@@ -166,9 +167,22 @@ fn main() -> ExitCode {
         }
     }
 
-    let err = Command::new(REAL_GH).args(&args).exec();
-    eprintln!("gh-guard: failed to exec {REAL_GH}: {err}");
-    ExitCode::FAILURE
+    #[cfg(unix)]
+    {
+        let err = Command::new(REAL_GH).args(&args).exec();
+        eprintln!("gh-guard: failed to exec {REAL_GH}: {err}");
+        ExitCode::FAILURE
+    }
+    #[cfg(not(unix))]
+    {
+        match Command::new(REAL_GH).args(&args).status() {
+            Ok(status) => ExitCode::from(status.code().unwrap_or(1) as u8),
+            Err(err) => {
+                eprintln!("gh-guard: failed to run {REAL_GH}: {err}");
+                ExitCode::FAILURE
+            }
+        }
+    }
 }
 
 #[cfg(test)]

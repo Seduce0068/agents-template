@@ -31,7 +31,9 @@ use std::collections::BTreeSet;
 use std::env;
 use std::fs;
 use std::io::{self, Write};
+#[cfg(unix)]
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+#[cfg(unix)]
 use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus, Stdio};
@@ -103,14 +105,30 @@ fn take_value(argv: &[String], i: &mut usize) -> String {
 fn exit_code(status: ExitStatus) -> i32 {
     match status.code() {
         Some(code) => code,
-        None => 128 + status.signal().unwrap_or(0),
+        None => {
+            #[cfg(unix)]
+            {
+                128 + status.signal().unwrap_or(0)
+            }
+            #[cfg(not(unix))]
+            {
+                1
+            }
+        }
     }
 }
 
 fn is_executable(path: &Path) -> bool {
-    match fs::metadata(path) {
-        Ok(m) => m.is_file() && (m.permissions().mode() & 0o111) != 0,
-        Err(_) => false,
+    #[cfg(unix)]
+    {
+        match fs::metadata(path) {
+            Ok(m) => m.is_file() && (m.permissions().mode() & 0o111) != 0,
+            Err(_) => false,
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        fs::metadata(path).map(|m| m.is_file()).unwrap_or(false)
     }
 }
 
@@ -215,12 +233,13 @@ impl TempFile {
         let mut n: u32 = 0;
         loop {
             let candidate = dir.join(format!("bootstrap-{pid}-{nanos}-{n}.tmp"));
-            match fs::OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .mode(0o600)
-                .open(&candidate)
+            let mut opts = fs::OpenOptions::new();
+            opts.write(true).create_new(true);
+            #[cfg(unix)]
             {
+                opts.mode(0o600);
+            }
+            match opts.open(&candidate) {
                 Ok(_) => return Self { path: candidate },
                 Err(e) if e.kind() == io::ErrorKind::AlreadyExists => n += 1,
                 Err(e) => {

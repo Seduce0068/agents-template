@@ -22,6 +22,7 @@
 use std::env;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
+#[cfg(unix)]
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -949,15 +950,18 @@ fn write_antigravity(paths: &Paths, servers: &[(String, Spec)]) -> String {
             e
         ))
     });
-    fs::set_permissions(&paths.antigravity, fs::Permissions::from_mode(0o600)).unwrap_or_else(
-        |e| {
-            fail(&format!(
-                "render-mcp.rs: chmod {}: {}",
-                paths.antigravity.display(),
-                e
-            ))
-        },
-    );
+    #[cfg(unix)]
+    {
+        fs::set_permissions(&paths.antigravity, fs::Permissions::from_mode(0o600)).unwrap_or_else(
+            |e| {
+                fail(&format!(
+                    "render-mcp.rs: chmod {}: {}",
+                    paths.antigravity.display(),
+                    e
+                ))
+            },
+        );
+    }
     format!("antigravity: {} servers", count)
 }
 
@@ -1028,17 +1032,21 @@ fn backup_private_file(src: &Path) -> Result<PathBuf, std::io::Error> {
         } else {
             parent.join(format!("{}.bak.{}.{}.{}", file_name, pid, nanos, attempt))
         };
-        match OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(0o600)
-            .open(&candidate)
+        let mut opts = OpenOptions::new();
+        opts.write(true).create_new(true);
+        #[cfg(unix)]
         {
+            opts.mode(0o600);
+        }
+        match opts.open(&candidate) {
             Ok(mut file) => {
                 file.write_all(&bytes)?;
                 file.sync_all()?;
                 // Ensure 0600 even if umask was unusual.
-                fs::set_permissions(&candidate, fs::Permissions::from_mode(0o600))?;
+                #[cfg(unix)]
+                {
+                    fs::set_permissions(&candidate, fs::Permissions::from_mode(0o600))?;
+                }
                 return Ok(candidate);
             }
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
@@ -1079,8 +1087,11 @@ mod tests {
         assert_ne!(bak1, bak2);
         assert_eq!(fs::read_to_string(&bak1).unwrap(), original);
         assert_eq!(fs::read_to_string(&bak2).unwrap(), original);
-        assert_eq!(fs::metadata(&bak1).unwrap().permissions().mode() & 0o777, 0o600);
-        assert_eq!(fs::metadata(&bak2).unwrap().permissions().mode() & 0o777, 0o600);
+        #[cfg(unix)]
+        {
+            assert_eq!(fs::metadata(&bak1).unwrap().permissions().mode() & 0o777, 0o600);
+            assert_eq!(fs::metadata(&bak2).unwrap().permissions().mode() & 0o777, 0o600);
+        }
 
         let _ = fs::remove_dir_all(&dir);
     }

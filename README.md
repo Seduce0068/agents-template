@@ -71,6 +71,22 @@ git clone https://github.com/Seduce0068/agents-template ~/.agents
 - 3 段階導入ガイド（Track A: 最小 / Track B: 標準 / Track C: フル）: [`docs/SHARING-QUICKSTART.md`](./docs/SHARING-QUICKSTART.md)
 - AI に構成を読み込ませるオンボーディング用プロンプト: [`docs/ai-onboarding-prompt.md`](./docs/ai-onboarding-prompt.md)
 
+### Windows 推奨前提（導入導線）
+
+Windows 環境では、同期・検証スクリプト（`bin/*.rs` / `doctor.sh`）を安定して動かすため、以下 3 点を前提として導入することを推奨します。
+
+- **Git Bash**（Git for Windows 同梱の `bash` / GNU ユーティリティ）
+- **Rust ツールチェーン**（`rustup` 経由の `cargo` / `rustc`）
+- **`rust-script`**（`cargo install rust-script`）
+
+Git Bash のログインシェルで `~/.cargo/bin` や `~/.local/bin` が見えない場合は、`~/.bashrc` に冪等な PATH 追加を入れてください。
+
+```bash
+for d in "$HOME/.cargo/bin" "$HOME/.local/bin"; do
+  case ":$PATH:" in *":$d:"*) ;; *) export PATH="$d:$PATH" ;; esac
+done
+```
+
 ## 主要コマンド
 
 `rust-script` 導入環境では、同期・整合性検証を以下のコマンドで実行できます。

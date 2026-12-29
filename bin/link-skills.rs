@@ -14,15 +14,32 @@
 
 use std::env;
 use std::fs;
+#[cfg(unix)]
 use std::os::unix::fs::{symlink, PermissionsExt};
-use std::path::PathBuf;
+#[cfg(windows)]
+use std::os::windows::fs::{symlink_dir, symlink_file};
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+fn create_symlink(src: &Path, dst: &Path) -> std::io::Result<()> {
+    #[cfg(unix)]
+    {
+        symlink(src, dst)
+    }
+    #[cfg(windows)]
+    {
+        if src.is_dir() { symlink_dir(src, dst) } else { symlink_file(src, dst) }
+    }
+}
+
 fn main() -> ExitCode {
-    let home = match env::var_os("HOME").filter(|v| !v.is_empty()) {
+    let home = match env::var_os("HOME")
+        .filter(|v| !v.is_empty())
+        .or_else(|| env::var_os("USERPROFILE").filter(|v| !v.is_empty()))
+    {
         Some(v) => PathBuf::from(v),
         None => {
-            eprintln!("link-skills.rs: HOME is not set or empty");
+            eprintln!("link-skills.rs: HOME/USERPROFILE is not set or empty");
             return ExitCode::FAILURE;
         }
     };
@@ -36,9 +53,12 @@ fn main() -> ExitCode {
             eprintln!("link-skills.rs: {}: {}", t.display(), e);
             return ExitCode::FAILURE;
         }
-        if let Err(e) = fs::set_permissions(t, fs::Permissions::from_mode(0o700)) {
-            eprintln!("link-skills.rs: {}: {}", t.display(), e);
-            return ExitCode::FAILURE;
+        #[cfg(unix)]
+        {
+            if let Err(e) = fs::set_permissions(t, fs::Permissions::from_mode(0o700)) {
+                eprintln!("link-skills.rs: {}: {}", t.display(), e);
+                return ExitCode::FAILURE;
+            }
         }
         let mut entries: Vec<PathBuf> = match fs::read_dir(&src) {
             Ok(rd) => rd.filter_map(Result::ok).map(|e| e.path()).collect(),
@@ -60,7 +80,7 @@ fn main() -> ExitCode {
                 skipped += 1;
                 continue;
             }
-            if let Err(e) = symlink(&s, &dst) {
+            if let Err(e) = create_symlink(&s, &dst) {
                 eprintln!(
                     "link-skills.rs: {} -> {}: {}",
                     s.display(),
