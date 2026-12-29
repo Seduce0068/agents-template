@@ -75,11 +75,13 @@ git clone https://github.com/Seduce0068/agents-template ~/.agents
 
 ### Windows 推奨前提（導入導線）
 
-Windows 環境では、同期・検証スクリプト（`bin/*.rs` / `doctor.sh`）を安定して動かすため、以下 3 点を前提として導入することを推奨します。
+Windows 環境では、軽量ヘルスチェック（`examples/starter/doctor.sh`、Rust 不要）や同期・検証スクリプト（`bin/*.rs`、Linux 専用の `bin/gui-stage2-capture.rs` 等を除く）を安定して動かすため、以下 3 点を前提として導入することを推奨します。
 
 - **Git Bash**（Git for Windows 同梱の `bash` / GNU ユーティリティ）
-- **Rust ツールチェーン**（`rustup` 経由の `cargo` / `rustc`）
-- **`rust-script`**（`cargo install rust-script`）
+- **Rust ツールチェーン**（`rustup` 経由の `cargo` / `rustc` — `bin/*.rs` 実行時に必要）
+- **`rust-script`**（`cargo install rust-script` — `bin/*.rs` 実行時に必要）
+
+`bin/link-skills.rs` 等でシンボリックリンクを作成するには、Windows の **開発者モード（Developer Mode）** を有効化するか管理者権限で実行してください（権限不足で中断した場合は開発者モード有効化後に再実行できます）。
 
 Git Bash のログインシェルで `~/.cargo/bin` や `~/.local/bin` が見えない場合は、`~/.bashrc` に冪等な PATH 追加を入れてください。
 

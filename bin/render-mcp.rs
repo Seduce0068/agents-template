@@ -34,9 +34,12 @@ fn fail(msg: &str) -> ! {
 }
 
 fn home() -> PathBuf {
-    match env::var_os("HOME") {
+    match env::var_os("HOME")
+        .filter(|v| !v.is_empty())
+        .or_else(|| env::var_os("USERPROFILE").filter(|v| !v.is_empty()))
+    {
         Some(v) => PathBuf::from(v),
-        None => fail("render-mcp.rs: HOME is not set"),
+        None => fail("render-mcp.rs: HOME/USERPROFILE is not set"),
     }
 }
 

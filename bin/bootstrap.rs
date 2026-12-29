@@ -75,10 +75,13 @@ fn p(path: &Path) -> String {
 }
 
 fn home_dir() -> PathBuf {
-    match env::var_os("HOME") {
+    match env::var_os("HOME")
+        .filter(|v| !v.is_empty())
+        .or_else(|| env::var_os("USERPROFILE").filter(|v| !v.is_empty()))
+    {
         Some(v) => PathBuf::from(v),
         None => {
-            eprintln!("bootstrap.rs: HOME: unbound variable");
+            eprintln!("bootstrap.rs: HOME/USERPROFILE: unbound variable");
             std::process::exit(1);
         }
     }
@@ -134,16 +137,57 @@ fn is_executable(path: &Path) -> bool {
 
 /// `command -v` 相当。
 fn have(cmd: &str) -> bool {
-    if cmd.contains('/') {
+    if cmd.contains('/') || cmd.contains('\\') {
+        #[cfg(windows)]
+        {
+            if is_executable(Path::new(cmd)) {
+                return true;
+            }
+            let pathext = env_or("PATHEXT", ".EXE;.CMD;.BAT;.COM");
+            return pathext
+                .split(';')
+                .filter(|ext| !ext.is_empty())
+                .any(|ext| is_executable(Path::new(&format!("{}{}", cmd, ext))));
+        }
+        #[cfg(not(windows))]
         return is_executable(Path::new(cmd));
     }
     let path = env::var_os("PATH").unwrap_or_default();
-    env::split_paths(&path).any(|dir| is_executable(&dir.join(cmd)))
+    #[cfg(windows)]
+    let pathext: Vec<String> = env_or("PATHEXT", ".EXE;.CMD;.BAT;.COM")
+        .split(';')
+        .filter(|ext| !ext.is_empty())
+        .map(str::to_string)
+        .collect();
+    env::split_paths(&path).any(|dir| {
+        if is_executable(&dir.join(cmd)) {
+            return true;
+        }
+        #[cfg(windows)]
+        {
+            if pathext
+                .iter()
+                .any(|ext| is_executable(&dir.join(format!("{}{}", cmd, ext))))
+            {
+                return true;
+            }
+        }
+        false
+    })
 }
 
-/// `":$PATH:"` に `":<needle>:"` が含まれるか。
+/// `PATH` のいずれかの要素が `needle` と一致するか（OS 固有の区切り文字に対応）。
 fn path_contains(path: &str, needle: &str) -> bool {
-    format!(":{}:", path).contains(&format!(":{}:", needle))
+    let norm = |s: &str| {
+        let trimmed = s.trim_end_matches(|c| c == '/' || c == '\\');
+        if cfg!(windows) {
+            trimmed.replace('\\', "/").to_ascii_lowercase()
+        } else {
+            trimmed.to_string()
+        }
+    };
+    let target = norm(needle);
+    env::split_paths(path).any(|entry| norm(&entry.to_string_lossy()) == target)
 }
 
 /// コマンド置換相当（末尾改行を除去）。失敗時は空文字。
@@ -530,6 +574,9 @@ impl State {
 }
 
 fn detect_os(uname_s: &str) -> String {
+    if cfg!(windows) {
+        return "windows".to_string();
+    }
     match uname_s {
         "Linux" => {
             if have("apt-get") {
@@ -545,6 +592,9 @@ fn detect_os(uname_s: &str) -> String {
             }
         }
         "Darwin" => "macos".to_string(),
+        s if s.starts_with("MINGW") || s.starts_with("MSYS") || s.starts_with("CYGWIN") => {
+            "windows".to_string()
+        }
         _ => "unsupported".to_string(),
     }
 }
@@ -638,7 +688,9 @@ fn main() {
     }
     if have("npm") {
         let prefix = capture("npm", &["config", "get", "prefix"]);
-        if !prefix.is_empty() && !path_contains(&path_var, &format!("{}/bin", prefix)) {
+        let has_npm_bin = path_contains(&path_var, &format!("{}/bin", prefix))
+            || (cfg!(windows) && path_contains(&path_var, &prefix));
+        if !prefix.is_empty() && !has_npm_bin {
             state.fail(&format!(
                 "{}/bin が PATH にありません（グローバル CLI の symlink 先）",
                 prefix
@@ -676,6 +728,9 @@ fn main() {
                 } else {
                     state.fail("Homebrew がありません");
                 }
+            }
+            "windows" => {
+                log("skip（Windows は Git Bash / Rust / Node.js を公式インストーラまたは winget で導入してください）");
             }
             _ => state.fail(&format!("未対応 OS: {}", uname_s)),
         }
@@ -928,9 +983,20 @@ fn main() {
             }
         }
         let check = state.cfg.agents_home.join("bin/check.rs");
-        if is_executable(&check) {
+        if check.is_file() {
             let check_s = p(&check);
-            let code = state.run(&check_s, &["--quiet"]);
+            let code = if cfg!(windows) {
+                if have("rust-script") {
+                    state.run("rust-script", &[&check_s, "--quiet"])
+                } else {
+                    log("skip: rust-script がないため bin/check.rs を実行できません");
+                    0
+                }
+            } else if is_executable(&check) {
+                state.run(&check_s, &["--quiet"])
+            } else {
+                0
+            };
             if code != 0 {
                 state.fail("agents check.rs");
             }
