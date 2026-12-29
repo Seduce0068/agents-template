@@ -68,7 +68,9 @@ git clone https://github.com/Seduce0068/agents-template ~/.agents
 
 既存の `~/.agents` がある場合は、スターター（`examples/starter/bootstrap-minimal.sh`）で安全に導入できます（既存ファイルは自動退避されます）。
 
-- 3 段階導入ガイド（Track A: 最小 / Track B: 標準 / Track C: フル）: [`docs/SHARING-QUICKSTART.md`](./docs/SHARING-QUICKSTART.md)
+コーディング用途に限らず、Markdown 文書管理や Git 履歴運用の対話パートナーとして **一般層にも OpenCode 導入を推奨**しています。独自ドメイン不要の Tailscale 接続や任意のスマホ連携（AdGuard 競合回避・Termux）も含め、導入手順は以下を参照してください。
+
+- 3 段階導入ガイド（Track A: 最小 / Track B: 標準 / Track C: フル ＋ Tailscale / Termux 導線）: [`docs/SHARING-QUICKSTART.md`](./docs/SHARING-QUICKSTART.md)
 - AI に構成を読み込ませるオンボーディング用プロンプト: [`docs/ai-onboarding-prompt.md`](./docs/ai-onboarding-prompt.md)
 
 ### Windows 推奨前提（導入導線）

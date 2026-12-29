@@ -1,10 +1,12 @@
 # 共有・導入クイックスタート（5 分で自分の環境へ導入する）
 
-このリポジトリ（`~/.agents`）は、複数のコーディングエージェントで共通利用する指示（`AGENTS.md`）・
+このリポジトリ（`~/.agents`）は、複数の AI エージェント（OpenCode / Claude Code / Gemini CLI / Codex / DSH 等）で共通利用する指示（`AGENTS.md`）・
 スキル（`skills/`）・サブエージェント定義（`agents/`）・MCP 設定テンプレートの正本です。
 
-本ガイドでは、他人が自分の環境へ段階的に導入できるよう **3 つのトラック（Track A / B / C）** と、
-**Gemini エコシステム（Gemini アプリ・Task・Task VM・NotebookLM）導入ガイド**を整理しています。
+プログラミングだけでなく、**Markdown による文書管理・メモ整理・Git の履歴管理・定型チェックや下書き作成**にもそのまま使えるため、**一般層・非エンジニアの方にも PC への OpenCode 導入を推奨**しています。
+
+本ガイドでは、自分の環境へ段階的に導入できるよう **3 つのトラック（Track A / B / C）**、
+**Gemini エコシステム導入ガイド**、および **独自ドメイン不要の自宅 PC リモート接続（Tailscale）・スマホ（Termux / AdGuard 競合回避）導線**を整理しています。
 既存の設定を壊さずに試せるよう、スクリプトはすべて `--dry-run` 既定で、
 **すでに導入・設定済みの箇所は自動でスキップ**します。
 
@@ -12,25 +14,26 @@
 
 | トラック | 所要時間 | 前提条件 | 導入されるもの |
 | --- | --- | --- | --- |
-| **Track A（最小＋AI アシスト）** | 約 1 分 | `git`・`bash`（Windows は Git Bash + Node.js 推奨、課金不要） | `AGENTS.md` + `skills/` 安全リンク ＋ OpenCode 2（未導入時のみ）＋ 無料モデル対話アシスト |
-| **Track B（標準）** | 約 5 分 | Track A + 任意で `rustc` / `rust-script` | キー不要 MCP + `AGENTS.local.md` + 秘密漏洩防止フック + 健全性検査 |
+| **Track A（最小＋AI アシスト）** | 約 1 分 | `git`・`bash`（Windows は Git Bash + Node.js / Rust + `rust-script` 推奨、課金不要） | `AGENTS.md` + `skills/` 安全リンク ＋ OpenCode 2（未導入時のみ・文書/Git 管理にも推奨）＋ 無料モデル対話アシスト |
+| **Track B（標準）** | 約 5 分 | Track A + `rustc` / `rust-script` | キー不要 MCP + `AGENTS.local.md` + 秘密漏洩防止フック + 健全性検査 |
 | **Track C（フル構成）** | 15 分〜 | フォーク先リポジトリ + Rust / Node.js | マルチハーネス同期 + 決定論ガードレール + ゲートウェイ連携 |
 
-## ライトユーザー向けの端末・ツール別スコープ
+## ライトユーザー・一般層向けの端末・ツール別スコープ
 
 | 対象 | 共有できる範囲（Tier 0） | おすすめの導入・共有方法 | 共有対象外 |
 | --- | --- | --- | --- |
-| **PC（Windows / WSL / macOS / Linux）** | `AGENTS.md`・`skills/`・OpenCode 2 無料モデルアシスト | 下の Track A（`--with-opencode --assist`）。CLI 不使用なら `README.md` の AI 抽出プロンプト | Private 運用ハブ（`agent-hub`）・認証ゲート（`passkey-gateway`） |
+| **PC（Windows / WSL / macOS / Linux）** | `AGENTS.md`・`skills/`・OpenCode 2 無料モデルアシスト（文書管理・Git 運用にも推奨） | 下の Track A（`--with-opencode --assist`）。Windows は Git Bash + Rust / `rust-script` 前提を推奨。CLI 不使用なら `README.md` の AI 抽出プロンプト | Private 運用ハブ（`agent-hub`）・認証ゲート（`passkey-gateway`） |
 | **Gemini（アプリ / Task / Task VM / NotebookLM）** | 汎用カスタム指示・公開リポ連携・NotebookLM 調査テンプレート | 下の「Gemini エコシステム導入ガイド」を順に適用（導入済みはスキップ） | Private リポ連携・個人ドメイン・PC ブリッジトークン・生活情報（Tier 2） |
 | **Muse** | `AGENTS.md`・使いたい `SKILL.md`・公開リポ URL | OpenCode は不要。公開 GitHub URL や `SKILL.md` 本文をそのまま読ませる | 個人の外部コネクタ・PC 接続・生活メモリ（Tier 2） |
-| **Android** | 汎用ルール抜粋・Gemini アプリ設定・Tier 0 構成図の閲覧 | Gemini アプリのカスタム指示へ数行貼る／ブラウザで閲覧するのみ | 単体 CLI ハーネス配布・自宅 PC リモート操作基盤 |
+| **Android / iOS（任意）** | 汎用ルール抜粋・Gemini アプリ設定・Tier 0 構成図の閲覧・任意の自宅 PC 接続 | 基本は Gemini アプリのカスタム指示＋ブラウザ閲覧で十分。必要時のみ下の Tailscale（AdGuard は都度一時停止）＋ Termux 導線を利用 | 単体 CLI ハーネス強制配布・独自ドメイン前提の公開ゲートウェイ |
 
 ---
 
 ## Track A（最小・1 分 / 課金不要＋OpenCode 無料モデルアシスト）
 
-Rust や追加ツールを入れず、本リポジトリを `~/.agents` に clone して `AGENTS.md` と `skills/` だけを
-既存のエージェントへ接続する最小構成です。`--with-opencode --assist` を付けると、OpenCode 2 が
+コーディング用途に限らず、**ローカルのメモ・仕様書・家計や手順書などの文書管理や Git の履歴管理**を自然言語の対話で進められるため、一般層にも OpenCode 2 の導入を推奨しています。
+
+本リポジトリを `~/.agents` に clone して `AGENTS.md` と `skills/` を接続する最小構成です。`--with-opencode --assist` を付けると、OpenCode 2 が
 未導入の環境だけ自動導入したうえで、アカウント不要・ゼロ保持の無料モデルを使って
 Track A・`AGENTS.local.md`・Gemini エコシステム設定まで対話で進められます。
 
@@ -151,6 +154,57 @@ mkdir -p ~/work && \
 
 - **プラン・セキュリティ境界**: まず無料プラン（上限に達してから有料検討）で試し、
   個人アカウントへ業務機密や個人情報（Tier 2）は投入しないでください。
+
+---
+
+## ドメイン不要のリモート接続・スマホ連携導線（Tailscale / Termux・任意）
+
+独自ドメインを持っていない一般層でも、ルーターのポート開放や公開サーバを立てずに、**自宅 PC の OpenCode や文書リポジトリへ外出先・別端末から安全に接続**できます。
+スマホ連携は**必須ではなく任意**です。まずは PC 単体＋Gemini アプリで運用し、必要になった段階で導入してください。
+
+### 1. PC 側: Tailscale によるドメイン不要のプライベート接続
+
+[Tailscale](https://tailscale.com/)（無料プランあり・WireGuard ベースのプライベート VPN）を使うと、自分の端末同士だけを暗号化ネットワーク（tailnet）で結べます。インターネットへ公開しないため、**独自ドメインや公開ゲートウェイは不要**です。
+
+1. **PC に Tailscale を導入してサインイン**:
+   - **Windows / macOS**: 公式サイトからインストーラを導入してサインインします。
+   - **Linux / WSL**: 公式スクリプトで導入し、必要に応じて Tailscale SSH を有効化します。
+
+```bash
+# Linux での導入例（Tailscale SSH を有効にする場合）
+curl -fsSL https://tailscale.com/install.sh | sh
+sudo tailscale up --ssh
+```
+
+2. **MagicDNS を確認**: Tailscale 管理画面で MagicDNS を有効にしておくと、IP アドレス（`100.x.y.z`）の代わりにホスト名（例: `my-pc`）で接続できます。
+3. **別 PC から接続**: 同じアカウントでログインした別 PC から `ssh <user>@<pc-hostname>` などで自宅 PC に繋ぎ、OpenCode や Git 管理文書をそのまま操作できます。
+
+### 2. スマホ側（任意）と AdGuard 等の VPN 競合回避
+
+スマホから Tailscale 経由で自宅 PC へ接続する場合は、以下の点に注意してください。
+
+- **スマホ導入は任意**: 外出先から自宅 PC を操作したい場合だけ追加します。
+- **AdGuard とのローカル VPN 競合（Android）**: Android の OS 仕様上、ローカル VPN 枠は同時に 1 つしか使えません。そのため **AdGuard（ローカル VPN 保護）と Tailscale は同時常駐できません**（iOS でも個人 VPN プロファイル同士の切替が必要になる場合があります）。
+- **推奨する現実的な運用（都度手動切替）**:
+  - 普段は AdGuard を ON（Tailscale は OFF）にしておく。
+  - 自宅 PC へ繋ぐときだけ、クイック設定パネル等から **AdGuard を一時停止 → Tailscale を ON** に切り替える。
+  - 作業が終わったら Tailscale を OFF にして AdGuard を再開する。
+
+### 3. Android + Termux 導入導線（任意）
+
+Android 端末から自宅 PC へ SSH 接続したり、端末単体で最小構成の CLI / OpenCode を動かしたりしたい場合は **Termux** を使います。
+
+- **入手元の注意**: Google Play 版は更新停止・非互換のため避け、必ず **[F-Droid](https://f-droid.org/packages/com.termux/) または [Termux GitHub Releases](https://github.com/termux/termux-app/releases)** から導入してください。
+- **最小セットアップ**:
+
+```bash
+pkg update && pkg upgrade -y
+pkg install -y git bash nodejs-lts openssh
+```
+
+- **おすすめの使い分け**:
+  1. **軽量リモート端末として使う（推奨・端末負荷小）**: 必要時だけ AdGuard を一時停止して Tailscale を ON にし、Termux から `ssh <user>@<pc-hostname>` で自宅 PC の OpenCode・文書リポジトリへ接続します。
+  2. **スマホ単体で動かす（任意・上級）**: Termux 上で `agents-template` を `~/.agents` へ clone して Track A を適用します（MCP やヘッドレスブラウザまで載せる場合は `opencode-settings-template` の Termux 手順を参照してください）。
 
 ---
 
