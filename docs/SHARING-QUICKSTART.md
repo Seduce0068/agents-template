@@ -22,7 +22,7 @@
 
 | 対象 | 共有できる範囲（Tier 0） | おすすめの導入・共有方法 | 共有対象外 |
 | --- | --- | --- | --- |
-| **PC（Windows / WSL / macOS / Linux）** | `AGENTS.md`・`skills/`・OpenCode 2 無料モデルアシスト（文書管理・Git 運用にも推奨） | 下の Track A（`--with-opencode --assist`）。Windows は Git Bash + Rust / `rust-script` 前提を推奨。CLI 不使用なら `README.md` の AI 抽出プロンプト | Private 運用ハブ（`agent-hub`）・認証ゲート（`passkey-gateway`） |
+| **PC（Windows / WSL / macOS / Linux）** | `AGENTS.md`・`skills/`・OpenCode 2 無料モデルアシスト（文書管理・Git 運用にも推奨） | 下の Track A（`--with-opencode --assist`）。Windows は Git Bash + Node.js 推奨（Track A は Rust 不要、Track B/C で `bin/*.rs` を使う場合は Rust / `rust-script` を追加）。CLI 不使用なら `README.md` の AI 抽出プロンプト | Private 運用ハブ（`agent-hub`）・認証ゲート（`passkey-gateway`） |
 | **Gemini（アプリ / Task / Task VM / NotebookLM）** | 汎用カスタム指示・公開リポ連携・NotebookLM 調査テンプレート | 下の「Gemini エコシステム導入ガイド」を順に適用（導入済みはスキップ） | Private リポ連携・個人ドメイン・PC ブリッジトークン・生活情報（Tier 2） |
 | **Muse** | `AGENTS.md`・使いたい `SKILL.md`・公開リポ URL | OpenCode は不要。公開 GitHub URL や `SKILL.md` 本文をそのまま読ませる | 個人の外部コネクタ・PC 接続・生活メモリ（Tier 2） |
 | **Android / iOS（任意）** | 汎用ルール抜粋・Gemini アプリ設定・Tier 0 構成図の閲覧・任意の自宅 PC 接続 | 基本は Gemini アプリのカスタム指示＋ブラウザ閲覧で十分。必要時のみ下の Tailscale（AdGuard は都度一時停止）を利用（Termux 導線は Android 専用） | 単体 CLI ハーネス強制配布・独自ドメイン前提の公開ゲートウェイ |
@@ -336,9 +336,10 @@ Track A / Track B の導入後は、Rust 環境がなくても `bash` だけで�
 AGENTS_REPO="https://github.com/<YOUR_ORG>/agents" \
 DSH_CONFIG_REPO="https://github.com/<YOUR_ORG>/dsh-config" \
 OPENCODE_CONFIG_REPO="https://github.com/<YOUR_ORG>/opencode-settings" \
-  rust-script ~/.agents/bin/bootstrap.rs --dry-run
+  rust-script ~/.agents/bin/bootstrap.rs --dry-run --strict
 ```
 
+`--strict` を付けると失敗を記録した場合に exit 1 になります（`--strict` なしでは失敗を記録しても exit 0 のままです）。
 問題なければ `--apply --profile minimal`（または `--profile full`）へ切り替えます。
 不要なフェーズは `--skip-packages` / `--skip-dsh` / `--skip-opencode` / `--skip-config` 等で個別に
 スキップできます。
