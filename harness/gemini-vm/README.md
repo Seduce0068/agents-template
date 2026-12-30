@@ -1,7 +1,7 @@
 # Gemini Task VM Guards
 
 Zero-dependency Rust guards installed inside a cloud VM to catch recurring mistakes early
-(primary guardrail). Repository CI (`docs.yml`, `pr-harness-guard.yml`, `betterleaks`) and
+(primary guardrail). Repository CI (`docs.yml`, `repo-hygiene.yml`, `betterleaks`) and
 server-side MCP gates remain the non-bypassable final line of defense.
 
 ## Components
