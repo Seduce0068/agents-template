@@ -100,12 +100,12 @@ worktree の自動作成は、サンドボックス外のホスト側プロセ�
   レビュー完了後に外す（ラベルが無ければ §1 の手順で先に作成する）。
 - **自己承認禁止の徹底と `Author-Harness` 表記 SSOT**: PR 本文の `Author-Harness` と同一のハーネスは承認・マージを行わない。
   全ハーネスが同一 GitHub アカウントで動作する現行形態では、レビュー主体をアカウントでは
-  区別できないため、強制は PR 本文の `Author-Harness` 申告（CI の `pr-harness-guard.yml` で厳格検証）と
+  区別できないため、強制は PR 本文の `Author-Harness` 申告（CI の `repo-hygiene.yml` 内 `pr-harness-guard` で厳格検証）と
   ローカル `policy-guard` / `cross-harness-merge`（エイリアス正規化＋未知値 Fail-Closed）の併用で行う。
   - **正規トークン（小文字固定）**: `dsh` / `agy` / `opencode` / `gemini` / `human` / `bot` / `claude`
   - **禁止事項**: `gemini-task`・`antigravity` 等の別名、バッククォート、箇条書き・太字装飾、
     括弧追記（例: `gemini (VM)`）、複数行の競合記載。モデル名や実行環境は `Author-Model:` / `Author-Env:` へ分離。
-  - **CI 集約**: 各リポの `pr-harness-guard.yml` は `Seduce0068/workflows/.github/workflows/pr-harness-guard.yml@v1` の再利用を標準とする。
+  - **CI 集約**: 各リポの軽量衛生ゲートは `Seduce0068/workflows/.github/workflows/repo-hygiene.yml@v1` の再利用を標準とする。必須チェック名がファサード化で変わるゲートは直接呼び出しを維持する。
 
 ## 4. `todo.md` と GitHub Issues の役割境界
 
