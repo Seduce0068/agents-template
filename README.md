@@ -68,8 +68,28 @@ git clone https://github.com/Seduce0068/agents-template ~/.agents
 
 既存の `~/.agents` がある場合は、スターター（`examples/starter/bootstrap-minimal.sh`）で安全に導入できます（既存ファイルは自動退避されます）。
 
-- 3 段階導入ガイド（Track A: 最小 / Track B: 標準 / Track C: フル）: [`docs/SHARING-QUICKSTART.md`](./docs/SHARING-QUICKSTART.md)
+コーディング用途に限らず、Markdown 文書管理や Git 履歴運用の対話パートナーとして **一般層にも OpenCode 導入を推奨**しています。独自ドメイン不要の Tailscale 接続や任意のスマホ連携（AdGuard 競合回避・Termux）も含め、導入手順は以下を参照してください。
+
+- 3 段階導入ガイド（Track A: 最小 / Track B: 標準 / Track C: フル ＋ Tailscale / Termux 導線）: [`docs/SHARING-QUICKSTART.md`](./docs/SHARING-QUICKSTART.md)
 - AI に構成を読み込ませるオンボーディング用プロンプト: [`docs/ai-onboarding-prompt.md`](./docs/ai-onboarding-prompt.md)
+
+### Windows 推奨前提（導入導線）
+
+Windows 環境では、軽量ヘルスチェック（`examples/starter/doctor.sh`、Rust 不要）や同期・検証スクリプト（`bin/*.rs`、Linux 専用の `bin/gui-stage2-capture.rs` 等を除く）を安定して動かすため、以下 3 点を前提として導入することを推奨します。
+
+- **Git Bash**（Git for Windows 同梱の `bash` / GNU ユーティリティ）
+- **Rust ツールチェーン**（`rustup` 経由の `cargo` / `rustc` — `bin/*.rs` 実行時に必要）
+- **`rust-script`**（`cargo install rust-script` — `bin/*.rs` 実行時に必要）
+
+`bin/link-skills.rs` 等でシンボリックリンクを作成するには、Windows の **開発者モード（Developer Mode）** を有効化するか管理者権限で実行してください（権限不足で中断した場合は開発者モード有効化後に再実行できます）。
+
+Git Bash のログインシェルで `~/.cargo/bin` や `~/.local/bin` が見えない場合は、`~/.bashrc` に冪等な PATH 追加を入れてください。
+
+```bash
+for d in "$HOME/.cargo/bin" "$HOME/.local/bin"; do
+  case ":$PATH:" in *":$d:"*) ;; *) export PATH="$d:$PATH" ;; esac
+done
+```
 
 ## 主要コマンド
 

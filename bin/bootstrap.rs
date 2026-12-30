@@ -29,9 +29,12 @@
 
 use std::collections::BTreeSet;
 use std::env;
+use std::ffi::OsStr;
 use std::fs;
 use std::io::{self, Write};
+#[cfg(unix)]
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+#[cfg(unix)]
 use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus, Stdio};
@@ -73,10 +76,13 @@ fn p(path: &Path) -> String {
 }
 
 fn home_dir() -> PathBuf {
-    match env::var_os("HOME") {
+    match env::var_os("HOME")
+        .filter(|v| !v.is_empty())
+        .or_else(|| env::var_os("USERPROFILE").filter(|v| !v.is_empty()))
+    {
         Some(v) => PathBuf::from(v),
         None => {
-            eprintln!("bootstrap.rs: HOME: unbound variable");
+            eprintln!("bootstrap.rs: HOME/USERPROFILE: unbound variable");
             std::process::exit(1);
         }
     }
@@ -103,34 +109,110 @@ fn take_value(argv: &[String], i: &mut usize) -> String {
 fn exit_code(status: ExitStatus) -> i32 {
     match status.code() {
         Some(code) => code,
-        None => 128 + status.signal().unwrap_or(0),
+        None => {
+            #[cfg(unix)]
+            {
+                128 + status.signal().unwrap_or(0)
+            }
+            #[cfg(not(unix))]
+            {
+                1
+            }
+        }
     }
 }
 
 fn is_executable(path: &Path) -> bool {
-    match fs::metadata(path) {
-        Ok(m) => m.is_file() && (m.permissions().mode() & 0o111) != 0,
-        Err(_) => false,
+    #[cfg(unix)]
+    {
+        match fs::metadata(path) {
+            Ok(m) => m.is_file() && (m.permissions().mode() & 0o111) != 0,
+            Err(_) => false,
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        fs::metadata(path).map(|m| m.is_file()).unwrap_or(false)
     }
 }
 
-/// `command -v` 相当。
+#[cfg(windows)]
+fn pathext_entries() -> Vec<String> {
+    env_or("PATHEXT", ".EXE;.CMD;.BAT;.COM")
+        .split(';')
+        .filter(|ext| !ext.is_empty())
+        .map(str::to_string)
+        .collect()
+}
+
+fn candidate_with_extensions(base: &Path, pathext: &[String]) -> Option<PathBuf> {
+    if base.extension().is_some() {
+        return is_executable(base).then(|| base.to_path_buf());
+    }
+    for ext in pathext {
+        let mut name = base.as_os_str().to_os_string();
+        name.push(ext);
+        let candidate = PathBuf::from(name);
+        if is_executable(&candidate) {
+            return Some(candidate);
+        }
+    }
+    if pathext.is_empty() && is_executable(base) {
+        return Some(base.to_path_buf());
+    }
+    None
+}
+
+fn find_program(program: &str, path_var: Option<&OsStr>, pathext: &[String]) -> Option<PathBuf> {
+    if program.contains('/') || program.contains('\\') {
+        return candidate_with_extensions(Path::new(program), pathext);
+    }
+    for dir in env::split_paths(path_var?) {
+        if let Some(found) = candidate_with_extensions(&dir.join(program), pathext) {
+            return Some(found);
+        }
+    }
+    None
+}
+
+fn resolve_program(program: &str) -> Option<PathBuf> {
+    #[cfg(windows)]
+    let pathext = pathext_entries();
+    #[cfg(not(windows))]
+    let pathext: Vec<String> = Vec::new();
+    let path = env::var_os("PATH");
+    find_program(program, path.as_deref(), &pathext)
+}
+
+/// `command -v` 相当（実行系と同じ PATH + PATHEXT 解決を共有する）。
 fn have(cmd: &str) -> bool {
-    if cmd.contains('/') {
-        return is_executable(Path::new(cmd));
-    }
-    let path = env::var_os("PATH").unwrap_or_default();
-    env::split_paths(&path).any(|dir| is_executable(&dir.join(cmd)))
+    resolve_program(cmd).is_some()
 }
 
-/// `":$PATH:"` に `":<needle>:"` が含まれるか。
+fn command_for(program: &str) -> Command {
+    match resolve_program(program) {
+        Some(path) => Command::new(path),
+        None => Command::new(program),
+    }
+}
+
+/// `PATH` のいずれかの要素が `needle` と一致するか（OS 固有の区切り文字に対応）。
 fn path_contains(path: &str, needle: &str) -> bool {
-    format!(":{}:", path).contains(&format!(":{}:", needle))
+    let norm = |s: &str| {
+        let trimmed = s.trim_end_matches(|c| c == '/' || c == '\\');
+        if cfg!(windows) {
+            trimmed.replace('\\', "/").to_ascii_lowercase()
+        } else {
+            trimmed.to_string()
+        }
+    };
+    let target = norm(needle);
+    env::split_paths(path).any(|entry| norm(&entry.to_string_lossy()) == target)
 }
 
 /// コマンド置換相当（末尾改行を除去）。失敗時は空文字。
 fn capture(program: &str, args: &[&str]) -> String {
-    match Command::new(program)
+    match command_for(program)
         .args(args)
         .stderr(Stdio::null())
         .output()
@@ -143,7 +225,7 @@ fn capture(program: &str, args: &[&str]) -> String {
 }
 
 fn version_first_line(cmd: &str) -> String {
-    match Command::new(cmd)
+    match command_for(cmd)
         .arg("--version")
         .stderr(Stdio::null())
         .output()
@@ -158,7 +240,7 @@ fn version_first_line(cmd: &str) -> String {
 }
 
 fn date_iso() -> String {
-    match Command::new("date")
+    match command_for("date")
         .arg("--iso-8601=seconds")
         .stderr(Stdio::null())
         .output()
@@ -190,7 +272,7 @@ fn date_stamp_compact() -> String {
 
 /// `curl -fsS --max-time 3 <url>` が成功するか（出力は捨てる）。
 fn curl_ok(url: &str) -> bool {
-    Command::new("curl")
+    command_for("curl")
         .args(["-fsS", "--max-time", "3", url])
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -215,12 +297,13 @@ impl TempFile {
         let mut n: u32 = 0;
         loop {
             let candidate = dir.join(format!("bootstrap-{pid}-{nanos}-{n}.tmp"));
-            match fs::OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .mode(0o600)
-                .open(&candidate)
+            let mut opts = fs::OpenOptions::new();
+            opts.write(true).create_new(true);
+            #[cfg(unix)]
             {
+                opts.mode(0o600);
+            }
+            match opts.open(&candidate) {
                 Ok(_) => return Self { path: candidate },
                 Err(e) if e.kind() == io::ErrorKind::AlreadyExists => n += 1,
                 Err(e) => {
@@ -246,7 +329,7 @@ impl Drop for TempFile {
 fn rustup_install() -> i32 {
     let tmp = TempFile::create();
     let tmp_s = p(tmp.path());
-    let curl_rc = match Command::new("curl")
+    let curl_rc = match command_for("curl")
         .args([
             "--proto",
             "=https",
@@ -271,7 +354,7 @@ fn rustup_install() -> i32 {
     if curl_rc != 0 {
         return curl_rc;
     }
-    match Command::new("sh")
+    match command_for("sh")
         .args([&tmp_s, "-y", "--profile", "minimal"])
         .status()
     {
@@ -319,7 +402,7 @@ fn sort_unique(names: &BTreeSet<String>) -> Vec<String> {
         input.push('\n');
     }
     let fallback = || names.iter().cloned().collect::<Vec<String>>();
-    let mut child = match Command::new("sort")
+    let mut child = match command_for("sort")
         .arg("-u")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -466,7 +549,7 @@ impl State {
             log(&format!("[dry-run] {}", parts.join(" ")));
             return 0;
         }
-        match Command::new(program).args(args).status() {
+        match command_for(program).args(args).status() {
             Ok(s) => exit_code(s),
             Err(e) => {
                 eprintln!("bootstrap.rs: {}: {}", program, e);
@@ -495,7 +578,7 @@ impl State {
         if !self.cfg.apply {
             return 0;
         }
-        match Command::new(program)
+        match command_for(program)
             .args(args)
             .stdout(Stdio::null())
             .stderr(Stdio::null())
@@ -511,6 +594,9 @@ impl State {
 }
 
 fn detect_os(uname_s: &str) -> String {
+    if cfg!(windows) {
+        return "windows".to_string();
+    }
     match uname_s {
         "Linux" => {
             if have("apt-get") {
@@ -526,6 +612,9 @@ fn detect_os(uname_s: &str) -> String {
             }
         }
         "Darwin" => "macos".to_string(),
+        s if s.starts_with("MINGW") || s.starts_with("MSYS") || s.starts_with("CYGWIN") => {
+            "windows".to_string()
+        }
         _ => "unsupported".to_string(),
     }
 }
@@ -619,7 +708,9 @@ fn main() {
     }
     if have("npm") {
         let prefix = capture("npm", &["config", "get", "prefix"]);
-        if !prefix.is_empty() && !path_contains(&path_var, &format!("{}/bin", prefix)) {
+        let has_npm_bin = path_contains(&path_var, &format!("{}/bin", prefix))
+            || (cfg!(windows) && path_contains(&path_var, &prefix));
+        if !prefix.is_empty() && !has_npm_bin {
             state.fail(&format!(
                 "{}/bin が PATH にありません（グローバル CLI の symlink 先）",
                 prefix
@@ -657,6 +748,9 @@ fn main() {
                 } else {
                     state.fail("Homebrew がありません");
                 }
+            }
+            "windows" => {
+                log("skip（Windows は Git Bash / Rust / Node.js を公式インストーラまたは winget で導入してください）");
             }
             _ => state.fail(&format!("未対応 OS: {}", uname_s)),
         }
@@ -759,7 +853,7 @@ fn main() {
             state.run_or_exit("bash", &args);
         } else if dsh_dir.is_dir() {
             // 元実装どおり dry-run でも --apply なしでインストーラを実行し、失敗は無視する。
-            let _ = Command::new("bash").args(&args).status();
+            let _ = command_for("bash").args(&args).status();
         } else {
             log(&format!(
                 "[dry-run] bash {} {}",
@@ -909,9 +1003,20 @@ fn main() {
             }
         }
         let check = state.cfg.agents_home.join("bin/check.rs");
-        if is_executable(&check) {
+        if check.is_file() {
             let check_s = p(&check);
-            let code = state.run(&check_s, &["--quiet"]);
+            let code = if cfg!(windows) {
+                if have("rust-script") {
+                    state.run("rust-script", &[&check_s, "--quiet"])
+                } else {
+                    log("skip: rust-script がないため bin/check.rs を実行できません");
+                    0
+                }
+            } else if is_executable(&check) {
+                state.run(&check_s, &["--quiet"])
+            } else {
+                0
+            };
             if code != 0 {
                 state.fail("agents check.rs");
             }
@@ -961,4 +1066,124 @@ fn main() {
         std::process::exit(1);
     }
     log(&format!("完了: {}", mode));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    static NEXT_ID: AtomicU64 = AtomicU64::new(0);
+
+    struct TestDir {
+        path: PathBuf,
+    }
+
+    impl TestDir {
+        fn new(label: &str) -> Self {
+            let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
+            let nanos = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0);
+            let path = env::temp_dir().join(format!(
+                "bootstrap-test-{}-{}-{}-{}",
+                label,
+                std::process::id(),
+                nanos,
+                id
+            ));
+            fs::create_dir_all(&path).unwrap();
+            Self { path }
+        }
+    }
+
+    impl Drop for TestDir {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.path);
+        }
+    }
+
+    fn make_executable(path: &Path) {
+        fs::write(path, b"#!/bin/sh\nexit 0\n").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+        }
+    }
+
+    fn join_path(dir: &Path) -> std::ffi::OsString {
+        env::join_paths([dir]).unwrap()
+    }
+
+    #[test]
+    fn find_program_searches_path_for_bare_name() {
+        let td = TestDir::new("path");
+        let tool = td.path.join("mytool");
+        make_executable(&tool);
+        let path = join_path(&td.path);
+        assert_eq!(
+            find_program("mytool", Some(path.as_os_str()), &[]),
+            Some(tool)
+        );
+    }
+
+    #[test]
+    fn find_program_uses_pathext_order_for_extensionless_name() {
+        let td = TestDir::new("pathext");
+        let exe = td.path.join("npm.EXE");
+        let cmd = td.path.join("npm.CMD");
+        make_executable(&exe);
+        make_executable(&cmd);
+        let path = join_path(&td.path);
+        let pathext = vec![".EXE".to_string(), ".CMD".to_string()];
+        assert_eq!(
+            find_program("npm", Some(path.as_os_str()), &pathext),
+            Some(exe)
+        );
+        fs::remove_file(td.path.join("npm.EXE")).unwrap();
+        assert_eq!(
+            find_program("npm", Some(path.as_os_str()), &pathext),
+            Some(cmd)
+        );
+    }
+
+    #[test]
+    fn find_program_resolves_explicit_path_with_pathext() {
+        let td = TestDir::new("explicit");
+        let resolved = td.path.join("opencode.CMD");
+        make_executable(&resolved);
+        let base = td.path.join("opencode");
+        let base_s = base.to_string_lossy();
+        let pathext = vec![".CMD".to_string()];
+        assert_eq!(
+            find_program(base_s.as_ref(), None, &pathext),
+            Some(resolved)
+        );
+    }
+
+    #[test]
+    fn find_program_ignores_extensionless_file_when_pathext_is_configured() {
+        let td = TestDir::new("noext");
+        let extensionless = td.path.join("npm");
+        make_executable(&extensionless);
+        let path = join_path(&td.path);
+        let pathext = vec![".EXE".to_string(), ".CMD".to_string()];
+        assert_eq!(find_program("npm", Some(path.as_os_str()), &pathext), None);
+        assert_eq!(
+            find_program("npm", Some(path.as_os_str()), &[]),
+            Some(extensionless)
+        );
+    }
+
+    #[test]
+    fn have_and_resolve_program_share_explicit_path_resolution() {
+        let td = TestDir::new("have");
+        let tool = td.path.join("tool.cmd");
+        make_executable(&tool);
+        let tool_s = tool.to_string_lossy().into_owned();
+        assert_eq!(resolve_program(&tool_s), Some(tool));
+        assert!(have(&tool_s));
+    }
 }

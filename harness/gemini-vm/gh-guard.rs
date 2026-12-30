@@ -8,10 +8,15 @@
 
 use std::env;
 use std::fs;
+#[cfg(unix)]
 use std::os::unix::process::CommandExt;
 use std::process::{Command, ExitCode};
 
+// Gemini Task VM (Linux) 専用ガード。non-Unix ではコンパイル互換のみ維持し PATH 上の gh へフォールバックする。
+#[cfg(unix)]
 const REAL_GH: &str = "/usr/bin/gh";
+#[cfg(not(unix))]
+const REAL_GH: &str = "gh";
 const ALLOWED: &[&str] = &["dsh", "agy", "opencode", "gemini", "human", "bot", "claude"];
 
 fn extract_author_harness(body: &str) -> Result<String, String> {
@@ -166,9 +171,29 @@ fn main() -> ExitCode {
         }
     }
 
-    let err = Command::new(REAL_GH).args(&args).exec();
-    eprintln!("gh-guard: failed to exec {REAL_GH}: {err}");
-    ExitCode::FAILURE
+    #[cfg(unix)]
+    {
+        let err = Command::new(REAL_GH).args(&args).exec();
+        eprintln!("gh-guard: failed to exec {REAL_GH}: {err}");
+        ExitCode::FAILURE
+    }
+    #[cfg(not(unix))]
+    {
+        match Command::new(REAL_GH).args(&args).status() {
+            Ok(status) => {
+                let code = match status.code() {
+                    Some(0) => 0,
+                    Some(c) if (1..=255).contains(&c) => c as u8,
+                    _ => 1,
+                };
+                ExitCode::from(code)
+            }
+            Err(err) => {
+                eprintln!("gh-guard: failed to run {REAL_GH}: {err}");
+                ExitCode::FAILURE
+            }
+        }
+    }
 }
 
 #[cfg(test)]
