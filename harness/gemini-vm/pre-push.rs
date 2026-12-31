@@ -248,7 +248,7 @@ mod tests {
     #[test]
     fn email_policy_accepts_noreply_and_blocks_personal() {
         assert!(is_allowed_email(
-            "32996406+Seduce0068@users.noreply.github.com"
+            "100000+example-user@users.noreply.github.com"
         ));
         assert!(is_allowed_email("noreply@github.com"));
         assert!(is_allowed_email("dev@localhost"));
