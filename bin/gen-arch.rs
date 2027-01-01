@@ -485,10 +485,10 @@ fn build_d2_dependencies(m: &RepoMetrics) -> String {
         m.bin_scripts.len()
     ));
     out.push_str(
-        "dsh_config: \"Seduce0068/dsh-config\\nProfiles & spill.rs\" { style.border-radius: 8 }\n",
+        "dsh_config: \"<owner>/dsh-config\\nProfiles & spill.rs\" { style.border-radius: 8 }\n",
     );
-    out.push_str("policy_guard: \"Seduce0068/policy-guard\\nLean 4 + Rust Hook\" { style.border-radius: 8 }\n");
-    out.push_str("pc_bridge_mcp: \"Seduce0068/pc-bridge-mcp\\nPrivate Local MCP\" { style.border-radius: 8 }\n");
+    out.push_str("policy_guard: \"<owner>/policy-guard\\nLean 4 + Rust Hook\" { style.border-radius: 8 }\n");
+    out.push_str("pc_bridge_mcp: \"<owner>/pc-bridge-mcp\\nPrivate Local MCP\" { style.border-radius: 8 }\n");
     out.push_str("passkey_gw: \"<owner>/passkey-gateway-template\\nEdge Worker Gateway\" { style.border-radius: 8 }\n");
     out.push_str(
         "agent_hub: \"<owner>/agent-hub\\nPrivate Tier 1 Hub\" { style.border-radius: 8 }\n\n",
