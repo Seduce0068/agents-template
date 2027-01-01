@@ -59,7 +59,8 @@ access: read-only
 
 **Issue:** テスト上の問題説明
 **Impact:** 見逃すリスク・CI 安定性への影響
-**Evidence:** 該当テストコード・実行結果抜粋
+**Evidence (`static_proof`):** 該当テストコード・実行結果抜粋
+**Evidence Cmd (`evidence_cmd`):** 親エージェントが隔離環境で実行する候補再現コマンド（構造的指摘・docs-only 等は `null`）
 **Remediation:** 修正案・追加すべきケース
 **References:** 対応するテスト仕様書・カタログ項目
 

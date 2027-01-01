@@ -10,9 +10,15 @@ description: >-
 単一レビューの盲点を、役割分担した複数エージェントで補完する。
 
 ## 起動対象
-- 対象: 意味的変更・10行以上のコード差分・セキュリティ/認証/決済/データ破壊。
-- 対象外: typo・整形・renameのみ・1〜3行・コメントのみ・ユーザーが「軽く/ざっと」と明言。
-- セキュリティ・認証・決済・データ破壊は常に対象。
+- 必須トリガー（3 並列起動）: PR 作成前 / マージ前、明示的なレビュー依頼
+  （「レビューして」「cross-review」等）、セキュリティ / 認証 / 決済 / データ破壊・公開境界を伴う変更。
+- 小規模な局所修正（セキュリティ / 認証 / 決済 / データ破壊・公開境界を含まない）は、
+  リポジトリ標準のローカルゲート＋CI 通過を条件に 3 並列ファンアウトを省略できる。
+  この場合は `review-flow` の Minor-Fix Fast-Path に従い、別ハーネスが差分を直接確認する。
+- 対象外（3 並列起動しない。必要なら親が直接確認し、判断理由を短く示す）: 軽微な確認
+  （「確認して」「チェック」等）・typo・整形・rename のみ・コメントのみ・文書のみ・
+  小規模な局所修正・ユーザーが「軽く/ざっと」と明言。
+- セキュリティ・認証・決済・データ破壊・公開境界は常に対象。
 
 ## ワークフロー
 
@@ -36,7 +42,9 @@ Launch subagent security-reviewer with:
 ```
 Launch subagent arch-reviewer with:
 - Target: 変更ファイル
-- Focus: 責務分離、循環依存、インターフェース設計、スケーラビリティ、技術的負債
+- Focus: 責務分離、循環依存、インターフェース設計、スケーラビリティ、技術的負債、
+  意味・概念整合（AGENTS.md の用語表・ADR・既存主要型に対する勝手造語、同義語混在、
+  同一概念の重複型定義、判断分岐の多重化）
 - Output: 同上形式（{file, line, severity, description, remediation, evidence_cmd, static_proof}）
 ```
 
@@ -85,12 +93,44 @@ Output: 発見事項を {file, line, severity, description, remediation, evidenc
   - 実行不能: 静的事実（`file:line`）で代替確認するか、未検証事項としてエスカレーションする。
   - 根拠を欠く推測、スタイル・命名の好み、将来の仮想変更前提のリスクはブロック指摘から除外し、
     必要なら非ブロッキングの参考メモへ分離する。同一根本原因の指摘は統合し、検証済み指摘 0 件も正当な結果とする。
+  - **意味ドリフトの例外（契約・概念違反）**: `AGENTS.md` / `docs/glossary.md` / 既存 ADR /
+    同一ドメインの既存主要型と**客観的に矛盾する命名・重複型定義・判断分岐の多重化**は「好み」から除外せず、
+    正本定義と新規差分の 2 箇所の `file:line` を `static_proof` に明記できた場合に限り有効指摘として残す
+    （公開 API・設定スキーマ・永続化データ・外部契約へ波及するものは **High**、
+    内部実装に閉じるものは **Medium**。正本根拠のない改名提案は引き続き除外する）。
 
 ### 4. 統合・判定
 - 3エージェントの出力をマージし、前段の実行証明ゲートを通過した指摘のみを残す
 - 同一箇所の重複指摘を統合
-- Critical/High は **マージブロック**、Medium 以下は **条件付き承認**
+- Critical/High は **マージブロック**、Medium は **条件付き承認**、Low 以下は **承認**
 - 判定結果を `review-report.md` に出力
+
+### 4.5 補助レンズ・`CONTESTED` 語彙・確信度ラベル・診断順（`noodle` / `pstack` 由来）
+既存の必須トリガー（Section 2 の security / arch / ops **3 並列起動** および `review-flow` の Minor-Fix Fast-Path）は
+**置換せずそのまま維持**する。本節は、**追加の敵対的再点検**（非必須トリガーの任意レビューや大規模 PR の深掘り）で使う補助規約である。
+
+- **補助レンズ選択（追加レビュー時の規模目安）**:
+  いずれか **大きい方**（`or` 条件）で段階を判定する。
+  - Small（`< 50` 変更行 **かつ** `<= 2` ファイル）: **Skeptic**（正しさ・未検証前提・エラー経路）1 名
+  - Medium（`50–199` 変更行 **または** `3–4` ファイルで Large 未満）: **Skeptic + Architect**（境界・結合・暗黙前提）2 名
+  - Large（`>= 200` 変更行 **または** `>= 5` ファイル）: **Skeptic + Architect + Minimalist**（削除可能な複雑性・単一利用箇所の抽象化）3 名
+  ※ 必須トリガー該当時は既存の security / arch / ops 3 視点を必ず優先・維持する。
+- **統合判定語彙と既存 severity 基準の対応**:
+  - **PASS**: Critical / High / Medium の有効指摘なし（Low 以下のみ、承認可）
+  - **CONDITIONAL**: Critical / High なし、Medium 有効指摘あり（既存の「条件付き承認」）
+  - **CONTESTED**: Critical / High 指摘がありレビュアー間で見解割れ。Lead Judgment で採否と 1 行理由を必須記載し、
+    全件却下時は残余 severity に応じて **PASS** または **CONDITIONAL** へ、1 件以上採用時は **REJECT** へ確定する
+  - **REJECT**: Critical / High の有効指摘で合意（既存の「マージブロック」）
+- **確信度ラベル（finding の `confidence` 補足・3 段階に集約）**:
+  上流 `epistemics.md`（5 段階: Direct / Supported / Inferred / Speculative / Unknown）から、
+  レビュー指摘に適用可能な上位 3 段階へ集約して用いる（Speculative / Unknown は Section 3 のノイズ除去で原則除外）。
+  - **Direct**: コードコメント・PR 本文・設計書など一次引用で裏付けられた事実（根拠 `file:line` を引用）
+  - **Supported**: 複数の間接証拠が収束して強く示唆する判断（複数根拠を明示）
+  - **Inferred**: 文脈からの推論（**単独では Critical / High のブロック根拠にせず**、Section 3 の実行証明通過または参考メモへ分離）
+- **障害調査時の診断順序（`oops` 由来）**:
+  ビルド・テスト・基盤故障を調査する際は、コード編集前に
+  **①ハーネス状態（ロック・キュー・進行中ジョブ・worktree 整合） → ②環境（バージョン/キャッシュ/セッション） → ③設定 → ④一時ファイル → ⑤コード**
+  の順で切り分け、修正後は同一パターンをリポ全体に検索する。
 
 ### 5. フィードバックループ
 - 指摘事項を元の変更作者に伝達
@@ -107,3 +147,8 @@ Output: 発見事項を {file, line, severity, description, remediation, evidenc
 ## 出典・帰属（実行証明ゲート）
 Section 3 adapted from [cursor/plugins pstack `interrogate`](https://github.com/cursor/plugins/blob/3f7f415/pstack/skills/interrogate/SKILL.md)
 （v0.15.51, commit `3f7f415`, MIT License, Copyright (c) 2026 Lauren Tan; ライセンス全文は `LICENSE-MIT-INTERROGATE` を参照）。
+
+## 出典・帰属（レンズ・判定値・確信度・診断順）
+Section 4.5 adapted from:
+- [poteto/noodle](https://github.com/poteto/noodle)（`.agents/skills/adversarial-review` / `oops`, MIT License, Copyright (c) 2026 Lauren Tan）
+- [poteto/plugins `pstack/why`](https://github.com/poteto/plugins/tree/main/pstack/skills/why)（`references/epistemics.md`, `pstack/LICENSE`, MIT License, Copyright (c) 2026 Lauren Tan; ライセンス全文は同ディレクトリの `LICENSE-MIT-INTERROGATE` と同一の MIT 条件）
