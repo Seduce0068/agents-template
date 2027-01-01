@@ -58,7 +58,8 @@ access: read-only
 
 **Issue:** 運用上の問題説明
 **Impact:** MTTR/可用性/運用コストへの影響
-**Evidence:** 該当コード・設定・インフラ定義抜粋
+**Evidence (`static_proof`):** 該当コード・設定・インフラ定義抜粋
+**Evidence Cmd (`evidence_cmd`):** 親エージェントが隔離環境で実行する候補再現コマンド（構造的指摘・docs-only 等は `null`）
 **Remediation:** 実装パターン・ツール導入・手順書更新案
 **Runbook Action:** インシデント時の初動アクション追加案
 
