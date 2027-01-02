@@ -1126,7 +1126,7 @@ fn validate_mcp_server_entries(entries: &[JsonValue], field: &str) -> Result<(),
     for entry in entries {
         match entry {
             JsonValue::String(s) => {
-                validate_https_url(s, &format!("org-mcp-policy.{field}[]"), false)?;
+                validate_https_url(s, &format!("org-mcp-policy.{field}[]"), true)?;
             }
             JsonValue::Object(pairs) => {
                 if pairs.len() != 1 {
@@ -1143,7 +1143,7 @@ fn validate_mcp_server_entries(entries: &[JsonValue], field: &str) -> Result<(),
                 let url = v
                     .as_str()
                     .ok_or_else(|| format!("org-mcp-policy.{field}.{k} must be a string"))?;
-                validate_https_url(url, &format!("org-mcp-policy.{field}.{k}"), false)?;
+                validate_https_url(url, &format!("org-mcp-policy.{field}.{k}"), true)?;
             }
             _ => {
                 return Err(format!(
@@ -1551,8 +1551,12 @@ mod tests {
                 "\"denied_servers\": [\"HTTP://bad.example.invalid\"]",
             ),
             VALID_ORG_MCP_POLICY_JSON.replace(
-                "\"notes\": \"",
-                "\"notes\": 123, \"_unused\": \"",
+                "\"allowed_servers\": []",
+                "\"allowed_servers\": [{}]",
+            ),
+            VALID_ORG_MCP_POLICY_JSON.replace(
+                "\"allowed_servers\": []",
+                "\"allowed_servers\": [{\"url\": 123}]",
             ),
             VALID_ORG_MCP_POLICY_JSON.replace(
                 "\"schema_version\": 1,",
@@ -1565,9 +1569,23 @@ mod tests {
             );
         }
 
-        let good_https = VALID_ORG_MCP_POLICY_JSON.replace(
+        assert!(VALID_ORG_MCP_POLICY_JSON.contains("\"allowed_servers\": []"));
+        let bad_invalid_tld = VALID_ORG_MCP_POLICY_JSON.replace(
             "\"allowed_servers\": []",
             "\"allowed_servers\": [{\"serverUrl\": \"https://mcp.example.invalid\"}]",
+        );
+        assert!(validate_org_mcp_policy_json(&bad_invalid_tld).is_err());
+
+        let bad_notes = VALID_ORG_MCP_POLICY_JSON.replace(
+            "\"notes\": \"Fail-closed Organization MCP policy baseline for GitHub Copilot Enterprise / Cloud Agent / mixed-IDE environments. Add approved server entries explicitly only after security review and owner sign-off.\"",
+            "\"notes\": 123",
+        );
+        let notes_err = validate_org_mcp_policy_json(&bad_notes).unwrap_err();
+        assert!(notes_err.contains("notes must be a string"), "{notes_err}");
+
+        let good_https = VALID_ORG_MCP_POLICY_JSON.replace(
+            "\"allowed_servers\": []",
+            "\"allowed_servers\": [{\"serverUrl\": \"https://mcp.example.com\"}]",
         );
         validate_org_mcp_policy_json(&good_https).expect("https entry should pass");
 
