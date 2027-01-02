@@ -1,7 +1,9 @@
 # GitHub Copilot Enterprise ハーネス設定テンプレート
 
-このディレクトリは、GitHub Copilot Enterprise（および VS Code / JetBrains IDEs / Eclipse / Visual Studio 混在環境）向けの最小設定テンプレートを収めます。
-本リポジトリ内では二重注入を避けるため、生成物を `.github/copilot-instructions.md` ではなく `harness/copilot/copilot-instructions.md` に配置しています。
+このディレクトリは、GitHub Copilot Enterprise（および VS Code / JetBrains IDEs / Eclipse /
+Visual Studio 混在環境）向けの最小設定テンプレートを収めます。
+本リポジトリ内では二重注入を避けるため、生成物を `.github/copilot-instructions.md` ではなく
+`harness/copilot/copilot-instructions.md` に配置しています。
 
 ## 収録ファイル
 
@@ -29,24 +31,47 @@ rust-script bin/build-copilot.rs --agents-home . --check
 rust-script bin/build-copilot.rs --managed-settings /path/to/.github-private/copilot/managed-settings.json
 ```
 
-- **二重注入回避の前提**: `bin/build-copilot.rs` は `AGENTS.md`（共有コア）と `overlay.md` を連結して出力します。VS Code・Copilot CLI・Cloud Agent は `AGENTS.md` と `.github/copilot-instructions.md` を結合読込するため、展開先リポジトリの `AGENTS.md` には共有コアを再掲せずプロジェクト固有差分のみを記述してください。なお `--out` 出力時の生成ヘッダにはテンプレート側の再生成コマンド（`bin/build-copilot.rs` 等）が含まれるため、編集・再生成はテンプレート側で行ってください。
-- **`Author-Harness` の扱い**: 本リポジトリの正規 `Author-Harness` トークン一覧には `copilot` を含めていません（本テンプレートは利用企業側への展開用です）。導入企業側で Copilot を PR 起票者として運用する場合は、各組織の `AGENTS.md` と `pr-harness-guard` の許可トークンへ `copilot` を追加してください。
+- **二重注入回避の前提**: `bin/build-copilot.rs` は `AGENTS.md`（共有コア）と `overlay.md` を連結して出力します。
+  VS Code・Copilot CLI・Cloud Agent は `AGENTS.md` と `.github/copilot-instructions.md` を結合読込するため、
+  展開先リポジトリの `AGENTS.md` には共有コアを再掲せずプロジェクト固有差分のみを記述してください。
+  なお `--out` 出力時の生成ヘッダにはテンプレート側の再生成コマンド（`bin/build-copilot.rs` 等）が含まれるため、
+  編集・再生成はテンプレート側で行ってください。
+- **`Author-Harness` の扱い**: 本リポジトリの正規 `Author-Harness` トークン一覧には `copilot` を含めていません
+  （本テンプレートは利用企業側への展開用です）。導入企業側で Copilot を PR 起票者として運用する場合は、
+  各組織の `AGENTS.md` と `pr-harness-guard` の許可トークンへ `copilot` を追加してください。
 
 ### 2. Enterprise `managed-settings.json` の配置と検証
 
-1. 組織の特殊リポジトリ `.github-private` に `copilot/managed-settings.json` として `managed-settings.example.json` をコピーします。
+1. 組織の特殊リポジトリ `.github-private` に `copilot/managed-settings.json` として
+   `managed-settings.example.json` をコピーします。
 2. `https://otel-collector.example.invalid` を自社の OpenTelemetry Collector エンドポイントへ置換します。
-3. 承認済み MCP サーバーがある場合は、`allowedMcpServers` に **`serverUrl`**（リモート文字列）または **`serverCommand`**（stdio コマンド・引数の文字列配列、例: `["npx", "-y", "@org/approved-mcp"]`）のみで登録します（1 エントリ 1 マッチャ）。
-4. コミット前にテンプレート側ディレクトリから展開先の実ファイルへ `rust-script bin/build-copilot.rs --managed-settings /path/to/.github-private/copilot/managed-settings.json` を実行し、Pure JSON 構文・`serverName` 禁止・許可キー/型・`telemetry.protocol`（`http/protobuf` または `http/json`）・`telemetry.capture.identity: false`・`telemetry.endpoint` と `allowedMcpServers[].serverUrl` の `.invalid` プレースホルダ置換済みを検証します（`--check` は本リポジトリの雛形 `managed-settings.example.json` 専用です。`deniedMcpServers` の `.example.invalid` 例は運用対象へ置換または削除してください）。
+3. 承認済み MCP サーバーがある場合は、`allowedMcpServers` に **`serverUrl`**（リモート文字列）または
+   **`serverCommand`**（stdio コマンド・引数の文字列配列、例: `["npx", "-y", "@org/approved-mcp"]`）のみで
+   登録します（1 エントリ 1 マッチャ）。
+4. コミット前にテンプレート側ディレクトリから展開先の実ファイルへ
+   `rust-script bin/build-copilot.rs --managed-settings /path/to/.github-private/copilot/managed-settings.json`
+   を実行し、Pure JSON 構文・`serverName` 禁止・許可キー/型・`telemetry.protocol`（`http/protobuf` または `http/json`）・
+   `telemetry.capture.identity: false`・`telemetry.endpoint` / `allowedMcpServers[].serverUrl` /
+   `deniedMcpServers[].serverUrl` の `.invalid` プレースホルダ置換済みを検証します
+   （`--check` は本リポジトリの雛形 `managed-settings.example.json` 専用です）。
 
 ### 3. ロールバック・無効化手順
 
-- **指示ファイルの撤去**: 対象リポジトリの `.github/copilot-instructions.md` を直前コミットへ戻す（`git revert` または削除）だけで即時復元できます。
-- **Enterprise managed settings のロールバック**: `.github-private/copilot/managed-settings.json` を前リビジョンへ `git revert` してプッシュします。緊急時に非組み込み MCP を全面遮断したい場合は、`allowedMcpServers: []` の最小構成へ戻します。サーバー管理設定の自動反映は通常 **約 1 時間**（クライアント再起動 / 再サインインで即時リフレッシュ）のため、即時遮断が必要な場合は `forceRemoteSettingsRefresh` や MDM / file-based 配布を併用してください。
+- **指示ファイルの撤去**: 対象リポジトリの `.github/copilot-instructions.md` を直前コミットへ戻す
+  （`git revert` または削除）だけで即時復元できます。
+- **Enterprise managed settings のロールバック**: `.github-private/copilot/managed-settings.json` を
+  前リビジョンへ `git revert` してプッシュします。緊急時に非組み込み MCP を全面遮断したい場合は、
+  必須キー（`permissions` / `sandbox` / `telemetry` / `strictKnownMarketplaces` 等）を維持したまま
+  `allowedMcpServers: []` へ戻し、`build-copilot.rs --managed-settings` で再検証してください。
+  サーバー管理設定の自動反映は通常 **約 1 時間**（クライアント再起動 / 再サインインで即時リフレッシュ）のため、
+  即時遮断が必要な場合は `forceRemoteSettingsRefresh` や MDM / file-based 配布を併用してください。
 
 ## 運用上の重要境界・fail-closed の注意点
 
-一次仕様リファレンス（2026-12-31 確認）: [Enterprise managed settings reference](https://docs.github.com/en/copilot/reference/enterprise-administrators/enterprise-managed-settings) / [Deploy managed settings](https://docs.github.com/en/copilot/how-tos/administer-copilot/manage-for-enterprise/use-managed-settings/deploy-managed-settings) / [Get started](https://docs.github.com/en/copilot/how-tos/administer-copilot/manage-for-enterprise/use-managed-settings/get-started)
+一次仕様リファレンス（2026-12-31 確認）:
+[Enterprise managed settings reference][ms-ref] /
+[Deploy managed settings][ms-deploy] /
+[Get started][ms-start]
 
 ### クライアント間の強制対象差分
 
@@ -60,9 +85,23 @@ rust-script bin/build-copilot.rs --managed-settings /path/to/.github-private/cop
 
 ### `managed-settings.json` で踏みやすい罠
 
-- **省略と空配列 `[]` の違い:** `allowedMcpServers` を省略すると全許可（`deniedMcpServers` のみ適用）になります。既定遮断にするには必ず空配列 `[]` を明記してください。`strictKnownMarketplaces: []` も同様にビルトイン含む全マーケットプレースを遮断します。
-- **1st-party 組み込み MCP サーバー:** 組み込み GitHub MCP 等は `allowedMcpServers` / `deniedMcpServers` の対象外のため、全面停止が必要な場合は Enterprise / Organization の MCP ポリシーと併用します。
-- **`serverName` マッチャ禁止:** `serverName` はユーザー側の任意ラベル一致で偽装可能なため、セキュリティ境界としては使用せず `serverUrl` または `serverCommand`（文字列配列）のみを使用します。
-- **Malformed JSON / 取得失敗時の挙動:** 公式仕様上、不正値で fail-closed になることが確認できるのは Copilot CLI における `permissions.disableBypassPermissionsMode` のみです。検証が一時的にできない場合は既存設定が継続適用され、Copilot CLI で server-managed settings 取得失敗かつキャッシュなしの場合は当該セッションでポリシーが unavailable（未適用）になります。壊れた JSON を push しないよう必ず Pure JSON と `build-copilot.rs --managed-settings` 検証を通してください。
-- **`forceRemoteSettingsRefresh: true`:** オフライン起動不可かつ初回適用に MDM 配布が必要なため、本雛形では既定に含めず必要組織のみ追加します。
-- **`permissions.allow` / `deny` / `ask`:** 空配列であっても宣言すると未一致操作がすべて承認要求へ倒れるため、運用要件を確認したうえで追加します。
+- **省略と空配列 `[]` の違い:** `allowedMcpServers` を省略すると全許可（`deniedMcpServers` のみ適用）になります。
+  既定遮断にするには必ず空配列 `[]` を明記してください。
+  `strictKnownMarketplaces: []` も同様にビルトイン含む全マーケットプレースを遮断します。
+- **1st-party 組み込み MCP サーバー:** 組み込み GitHub MCP 等は `allowedMcpServers` / `deniedMcpServers` の対象外のため、
+  全面停止が必要な場合は Enterprise / Organization の MCP ポリシーと併用します。
+- **`serverName` マッチャ禁止:** `serverName` はユーザー側の任意ラベル一致で偽装可能なため、
+  セキュリティ境界としては使用せず `serverUrl` または `serverCommand`（文字列配列）のみを使用します。
+- **Malformed JSON / 取得失敗時の挙動:** 公式仕様上、不正値で fail-closed になることが確認できるのは
+  Copilot CLI における `permissions.disableBypassPermissionsMode` のみです。検証が一時的にできない場合は
+  既存設定が継続適用され、Copilot CLI で server-managed settings 取得失敗かつキャッシュなしの場合は
+  当該セッションでポリシーが unavailable（未適用）になります。壊れた JSON を push しないよう必ず Pure JSON と
+  `build-copilot.rs --managed-settings` 検証を通してください。
+- **`forceRemoteSettingsRefresh: true`:** オフライン起動不可かつ初回適用に MDM 配布が必要なため、
+  本雛形では既定に含めず必要組織のみ追加します。
+- **`permissions.allow` / `deny` / `ask`:** 空配列であっても宣言すると未一致操作がすべて承認要求へ倒れるため、
+  運用要件を確認したうえで追加します。
+
+[ms-ref]: https://docs.github.com/en/copilot/reference/enterprise-administrators/enterprise-managed-settings
+[ms-deploy]: https://docs.github.com/en/copilot/how-tos/administer-copilot/manage-for-enterprise/use-managed-settings/deploy-managed-settings
+[ms-start]: https://docs.github.com/en/copilot/how-tos/administer-copilot/manage-for-enterprise/use-managed-settings/get-started
