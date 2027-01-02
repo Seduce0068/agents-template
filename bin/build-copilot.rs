@@ -18,6 +18,7 @@
 use std::collections::BTreeSet;
 use std::env;
 use std::fs;
+use std::net::Ipv6Addr;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -461,14 +462,26 @@ fn check_allowed_keys(
     Ok(())
 }
 
+fn parse_valid_port(port_str: &str, field: &str) -> Result<(), String> {
+    if port_str.is_empty() || !port_str.bytes().all(|b| b.is_ascii_digit()) {
+        return Err(format!("{field} has invalid port: {port_str}"));
+    }
+    let port: u16 = port_str
+        .parse()
+        .map_err(|_| format!("{field} has invalid port: {port_str}"))?;
+    if port == 0 {
+        return Err(format!("{field} port must be 1..=65535"));
+    }
+    Ok(())
+}
+
 fn validate_https_url(url: &str, field: &str, reject_invalid_tld: bool) -> Result<(), String> {
-    let trimmed = url.trim();
-    if trimmed.is_empty() || trimmed.chars().any(char::is_whitespace) {
+    if url.is_empty() || url.chars().any(char::is_whitespace) {
         return Err(format!(
             "{field} must be a valid https:// URL without whitespace"
         ));
     }
-    let Some(rest) = trimmed.strip_prefix("https://") else {
+    let Some(rest) = url.strip_prefix("https://") else {
         return Err(format!("{field} must use https:// scheme"));
     };
     let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
@@ -478,21 +491,63 @@ fn validate_https_url(url: &str, field: &str, reject_invalid_tld: bool) -> Resul
     if authority.contains('@') {
         return Err(format!("{field} must not contain userinfo (@)"));
     }
-    let (host, port_opt) = match authority.rsplit_once(':') {
+    if authority.contains('\\') {
+        return Err(format!("{field} authority must not contain backslash (\\)"));
+    }
+
+    if let Some(after_bracket) = authority.strip_prefix('[') {
+        let Some(end_idx) = after_bracket.find(']') else {
+            return Err(format!("{field} has unterminated IPv6 bracket"));
+        };
+        let ipv6_str = &after_bracket[..end_idx];
+        if ipv6_str.parse::<Ipv6Addr>().is_err() {
+            return Err(format!("{field} has invalid IPv6 host: [{ipv6_str}]"));
+        }
+        let remainder = &after_bracket[end_idx + 1..];
+        if !remainder.is_empty() {
+            let Some(port_str) = remainder.strip_prefix(':') else {
+                return Err(format!("{field} has invalid authority suffix: {remainder}"));
+            };
+            parse_valid_port(port_str, field)?;
+        }
+        return Ok(());
+    }
+
+    if authority.contains('[') || authority.contains(']') {
+        return Err(format!("{field} has invalid bracket in host"));
+    }
+    let (host, port_opt) = match authority.split_once(':') {
         Some((h, p)) => (h, Some(p)),
         None => (authority, None),
     };
     if let Some(p) = port_opt {
-        let port: u16 = p
-            .parse()
-            .map_err(|_| format!("{field} has invalid port: {p}"))?;
-        if port == 0 {
-            return Err(format!("{field} port must be 1..=65535"));
-        }
+        parse_valid_port(p, field)?;
     }
-    let host_norm = host.trim_end_matches('.');
-    if host_norm.is_empty() {
-        return Err(format!("{field} must include a non-empty host"));
+    if host.contains('%') {
+        return Err(format!("{field} host must not contain percent-encoding"));
+    }
+    if host.ends_with("..") {
+        return Err(format!("{field} must not end with multiple dots"));
+    }
+    let host_norm = host.strip_suffix('.').unwrap_or(host);
+    if host_norm.is_empty()
+        || host_norm.len() > 253
+        || host_norm.starts_with('.')
+        || host_norm.contains("..")
+    {
+        return Err(format!("{field} must include a valid host"));
+    }
+    for label in host_norm.split('.') {
+        if label.is_empty()
+            || label.len() > 63
+            || label.starts_with('-')
+            || label.ends_with('-')
+            || !label
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+        {
+            return Err(format!("{field} has invalid host label: {label}"));
+        }
     }
     if reject_invalid_tld
         && (host_norm.eq_ignore_ascii_case("invalid")
@@ -560,8 +615,13 @@ fn validate_managed_settings_json_with_mode(
         }
     }
     if let Some(v) = root.get("features") {
-        if v.as_object().is_none() {
-            return Err("features must be an object".to_string());
+        let feats = v
+            .as_object()
+            .ok_or_else(|| "features must be an object".to_string())?;
+        for (k, fv) in feats {
+            if fv.as_bool().is_none() {
+                return Err(format!("features.{k} must be a boolean"));
+            }
         }
     }
 
@@ -641,7 +701,12 @@ fn validate_managed_settings_json_with_mode(
             .as_array()
             .ok_or_else(|| "deniedMcpServers must be an array".to_string())?;
         for (idx, entry) in denied.iter().enumerate() {
-            validate_mcp_matcher_entry(entry, idx, "deniedMcpServers", false)?;
+            validate_mcp_matcher_entry(
+                entry,
+                idx,
+                "deniedMcpServers",
+                mode == ValidationMode::Deployed,
+            )?;
         }
     }
 
@@ -649,11 +714,58 @@ fn validate_managed_settings_json_with_mode(
         .get("strictKnownMarketplaces")
         .and_then(JsonValue::as_array)
         .ok_or_else(|| "missing or non-array key: strictKnownMarketplaces".to_string())?;
-    if mode == ValidationMode::Baseline && !marketplaces.is_empty() {
-        return Err(
-            "strictKnownMarketplaces must be an empty array [] in fail-closed baseline template"
-                .to_string(),
-        );
+    match mode {
+        ValidationMode::Baseline => {
+            if !marketplaces.is_empty() {
+                return Err(
+                    "strictKnownMarketplaces must be an empty array [] in fail-closed baseline template"
+                        .to_string(),
+                );
+            }
+        }
+        ValidationMode::Deployed => {
+            for (idx, item) in marketplaces.iter().enumerate() {
+                let obj = item.as_object().ok_or_else(|| {
+                    format!("strictKnownMarketplaces[{idx}] must be a non-empty object")
+                })?;
+                if obj.is_empty() {
+                    return Err(format!(
+                        "strictKnownMarketplaces[{idx}] must be a non-empty object"
+                    ));
+                }
+                match item.get("source").and_then(JsonValue::as_str) {
+                    Some(s) if !s.trim().is_empty() => {}
+                    _ => {
+                        return Err(format!(
+                            "strictKnownMarketplaces[{idx}].source must be a non-empty string"
+                        ));
+                    }
+                }
+                for (mk, mv) in obj {
+                    if mk.trim().is_empty() {
+                        return Err(format!("strictKnownMarketplaces[{idx}] contains empty key"));
+                    }
+                    match mv.as_str() {
+                        Some(s) if !s.trim().is_empty() => {}
+                        _ => {
+                            return Err(format!(
+                                "strictKnownMarketplaces[{idx}].{mk} must be a non-empty string"
+                            ));
+                        }
+                    }
+                }
+                if let Some(url_val) = item.get("url") {
+                    let url_str = url_val.as_str().ok_or_else(|| {
+                        format!("strictKnownMarketplaces[{idx}].url must be a string")
+                    })?;
+                    validate_https_url(
+                        url_str,
+                        &format!("strictKnownMarketplaces[{idx}].url"),
+                        true,
+                    )?;
+                }
+            }
+        }
     }
 
     let sandbox = root
@@ -679,8 +791,8 @@ fn validate_managed_settings_json_with_mode(
     };
     check_allowed_keys(sandbox_obj, sandbox_allowed, "sandbox")?;
     if let Some(v) = sandbox.get("sandboxLspServers") {
-        if v.as_bool().is_none() {
-            return Err("sandbox.sandboxLspServers must be a boolean".to_string());
+        if v.as_bool() != Some(true) {
+            return Err("sandbox.sandboxLspServers must be true when present".to_string());
         }
     }
     if sandbox.get("enabled").and_then(JsonValue::as_bool) != Some(true) {
@@ -739,10 +851,37 @@ fn validate_managed_settings_json_with_mode(
             }
         }
     }
-    for obj_key in ["resourceAttributes", "headers"] {
-        if let Some(v) = telemetry.get(obj_key) {
-            if v.as_object().is_none() {
-                return Err(format!("telemetry.{obj_key} must be an object"));
+    if let Some(v) = telemetry.get("headers") {
+        let headers = v
+            .as_object()
+            .ok_or_else(|| "telemetry.headers must be an object".to_string())?;
+        for (k, hv) in headers {
+            if k.trim().is_empty() {
+                return Err("telemetry.headers keys must be non-empty".to_string());
+            }
+            match hv.as_str() {
+                Some(s) if !s.trim().is_empty() => {}
+                _ => {
+                    return Err(format!("telemetry.headers.{k} must be a non-empty string"));
+                }
+            }
+        }
+    }
+    if let Some(v) = telemetry.get("resourceAttributes") {
+        let attrs = v
+            .as_object()
+            .ok_or_else(|| "telemetry.resourceAttributes must be an object".to_string())?;
+        for (k, av) in attrs {
+            if k.trim().is_empty() {
+                return Err("telemetry.resourceAttributes keys must be non-empty".to_string());
+            }
+            if !matches!(
+                av,
+                JsonValue::String(_) | JsonValue::Bool(_) | JsonValue::Number
+            ) {
+                return Err(format!(
+                    "telemetry.resourceAttributes.{k} must be a string, boolean, or number"
+                ));
             }
         }
     }
@@ -819,6 +958,7 @@ where
     I: Iterator<Item = String>,
 {
     let mut agents_home = PathBuf::from(".");
+    let mut agents_home_set = false;
     let mut out = None;
     let mut managed_settings = None;
     let mut check = false;
@@ -829,6 +969,7 @@ where
                     .next()
                     .ok_or_else(|| "--agents-home requires a path".to_string())?;
                 agents_home = PathBuf::from(value);
+                agents_home_set = true;
             }
             "--out" => {
                 let value = iter
@@ -851,7 +992,7 @@ where
             other => return Err(format!("unknown argument: {other}")),
         }
     }
-    if managed_settings.is_some() && (check || out.is_some() || agents_home != Path::new(".")) {
+    if managed_settings.is_some() && (check || out.is_some() || agents_home_set) {
         return Err(
             "--managed-settings is a standalone mode and cannot be combined with --agents-home, --out, or --check"
                 .to_string(),
@@ -985,7 +1126,7 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         Err(e) => {
-            eprintln!("{e}");
+            eprintln!("error: {e}");
             ExitCode::FAILURE
         }
     }
@@ -1215,13 +1356,29 @@ mod tests {
             .is_err()
         );
 
-        let deployed_ok = deployed_placeholder.replace(
-            "https://otel-collector.example.invalid",
-            "https://otel-collector.example.org",
-        );
+        let deployed_ok = deployed_placeholder
+            .replace(
+                "https://otel-collector.example.invalid",
+                "https://otel-collector.example.org",
+            )
+            .replace(
+                "https://untrusted-mcp.example.invalid/*",
+                "https://untrusted-mcp.example.org/*",
+            );
         assert!(
             validate_managed_settings_json_with_mode(&deployed_ok, ValidationMode::Deployed)
                 .is_ok()
+        );
+
+        // deniedMcpServers with .invalid must fail in Deployed mode
+        let denied_invalid = deployed_ok.replace(
+            "https://untrusted-mcp.example.org/*",
+            "https://untrusted-mcp.example.invalid/*",
+        );
+        assert!(
+            validate_managed_settings_json_with_mode(&denied_invalid, ValidationMode::Deployed)
+                .unwrap_err()
+                .contains(".invalid")
         );
 
         let deployed_spoof = deployed_ok.replace(
@@ -1238,13 +1395,20 @@ mod tests {
         let deployed_ext = deployed_ok
             .replace(
                 "\"strictKnownMarketplaces\": [],",
-                "\"forceRemoteSettingsRefresh\": true, \"strictKnownMarketplaces\": [{\"source\": \"github\", \"repo\": \"org/marketplace\"}],",
+                "\"forceRemoteSettingsRefresh\": true, \"features\": {\"computerUse\": false}, \"strictKnownMarketplaces\": [{\"source\": \"github\", \"repo\": \"org/marketplace\"}],",
             )
             .replace(
                 "\"disableAssistedPermissionsMode\": true",
                 "\"disableAssistedPermissionsMode\": true, \"deny\": [\"Shell(rm -rf *)\"], \"ask\": [], \"allow\": []",
             )
-            .replace("\"http/protobuf\"", "\"http/json\"");
+            .replace(
+                "\"sandboxMcpServers\": true",
+                "\"sandboxMcpServers\": true, \"sandboxLspServers\": true",
+            )
+            .replace(
+                "\"http/protobuf\"",
+                "\"http/json\", \"headers\": {\"X-Tenant\": \"corp\"}, \"resourceAttributes\": {\"service.namespace\": \"eng\", \"deploy.tier\": 1}",
+            );
         assert!(
             validate_managed_settings_json_with_mode(&deployed_ext, ValidationMode::Deployed)
                 .is_ok()
@@ -1254,23 +1418,47 @@ mod tests {
         let grpc = deployed_ok.replace("\"http/protobuf\"", "\"grpc\"");
         assert!(validate_managed_settings_json_with_mode(&grpc, ValidationMode::Deployed).is_err());
 
-        // URL bypasses (userinfo, trailing dot, .invalid in allowedMcpServers) must fail
+        // URL bypasses (isolated userinfo on non-.invalid host, trailing dot, .invalid, double port, backslash, percent-encode, +port, port 0/65536)
         let userinfo = deployed_ok.replace(
             "https://otel-collector.example.org",
-            "https://user@otel-collector.example.invalid/",
+            "https://user@otel-collector.example.org/",
         );
         assert!(
-            validate_managed_settings_json_with_mode(&userinfo, ValidationMode::Deployed).is_err()
+            validate_managed_settings_json_with_mode(&userinfo, ValidationMode::Deployed)
+                .unwrap_err()
+                .contains("userinfo")
         );
 
-        let trailing_dot = deployed_ok.replace(
-            "https://otel-collector.example.org",
+        for bad_url in [
             "https://otel-collector.example.invalid.",
-        );
-        assert!(
-            validate_managed_settings_json_with_mode(&trailing_dot, ValidationMode::Deployed)
-                .is_err()
-        );
+            "https://mcp.example.invalid:443:80/v1",
+            "https://mcp.example.invalid\\v1",
+            "https://mcp.example.invalid%2e",
+            "https://example.org:+443",
+            "https://example.org:0/v1",
+            "https://example.org:65536/v1",
+            "https://[2001:db8::1]:0/v1",
+            " https://otel-collector.example.org",
+            "https://otel-collector.example.org..",
+            "https://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.example.org",
+        ] {
+            let candidate = deployed_ok.replace("https://otel-collector.example.org", bad_url);
+            assert!(
+                validate_managed_settings_json_with_mode(&candidate, ValidationMode::Deployed)
+                    .is_err(),
+                "expected failure for bad URL: {bad_url}"
+            );
+        }
+
+        // Valid IPv6 URLs (with and without port) must pass
+        for ipv6_url in ["https://[2001:db8::1]/v1", "https://[2001:db8::1]:8443/v1"] {
+            let candidate = deployed_ok.replace("https://otel-collector.example.org", ipv6_url);
+            assert!(
+                validate_managed_settings_json_with_mode(&candidate, ValidationMode::Deployed)
+                    .is_ok(),
+                "expected IPv6 URL to pass: {ipv6_url}"
+            );
+        }
 
         let allowed_invalid = deployed_ok.replace(
             "https://mcp.example.org/v1",
@@ -1281,12 +1469,87 @@ mod tests {
                 .is_err()
         );
 
-        // CLI flag exclusivity
-        let conflict = parse_args_from(
-            ["--managed-settings", "ms.json", "--check"]
-                .into_iter()
-                .map(String::from),
-        );
-        assert!(conflict.is_err());
+        // Shallow value-type bypasses on Deployed optional keys must fail
+        for (old, new, label) in [
+            (
+                "\"strictKnownMarketplaces\": []",
+                "\"strictKnownMarketplaces\": [null]",
+                "marketplace null",
+            ),
+            (
+                "\"strictKnownMarketplaces\": []",
+                "\"strictKnownMarketplaces\": [1]",
+                "marketplace int",
+            ),
+            (
+                "\"strictKnownMarketplaces\": []",
+                "\"strictKnownMarketplaces\": [{\"source\": \"github\", \"repo\": 123}]",
+                "marketplace non-string repo",
+            ),
+            (
+                "\"strictKnownMarketplaces\": []",
+                "\"features\": {\"computerUse\": 123}, \"strictKnownMarketplaces\": []",
+                "features non-bool",
+            ),
+            (
+                "\"http/protobuf\"",
+                "\"http/protobuf\", \"headers\": {\"Authorization\": 123}",
+                "headers non-string",
+            ),
+            (
+                "\"http/protobuf\"",
+                "\"http/protobuf\", \"resourceAttributes\": {\"env\": null}",
+                "resourceAttributes null",
+            ),
+            (
+                "\"sandboxMcpServers\": true",
+                "\"sandboxMcpServers\": true, \"sandboxLspServers\": false",
+                "sandboxLspServers false",
+            ),
+        ] {
+            let candidate = deployed_ok.replace(old, new);
+            assert!(
+                validate_managed_settings_json_with_mode(&candidate, ValidationMode::Deployed)
+                    .is_err(),
+                "expected failure for {label}"
+            );
+        }
+
+        // CLI flag exclusivity (including explicit --agents-home .)
+        for argv in [
+            vec!["--managed-settings", "ms.json", "--check"],
+            vec!["--managed-settings", "ms.json", "--agents-home", "."],
+            vec!["--managed-settings", "ms.json", "--out", "out.md"],
+        ] {
+            let conflict = parse_args_from(argv.into_iter().map(String::from));
+            assert!(conflict.is_err());
+        }
+
+        // --managed-settings CLI E2E via run()
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let ms_file = env::temp_dir().join(format!(
+            "build-copilot-ms-e2e-{}-{nanos}.json",
+            std::process::id()
+        ));
+        fs::write(&ms_file, &deployed_ok).unwrap();
+        let ok_res = run(&Args {
+            agents_home: PathBuf::from("."),
+            out: None,
+            managed_settings: Some(ms_file.clone()),
+            check: false,
+        });
+        assert!(ok_res.is_ok());
+        fs::write(&ms_file, VALID_BASELINE_JSON).unwrap();
+        let err_res = run(&Args {
+            agents_home: PathBuf::from("."),
+            out: None,
+            managed_settings: Some(ms_file.clone()),
+            check: false,
+        });
+        let _ = fs::remove_file(&ms_file);
+        assert!(err_res.is_err());
     }
 }
