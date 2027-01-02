@@ -31,6 +31,17 @@ jobs:
           npx --yes markdownlint-cli@0.49.1 -c .markdownlint.jsonc --dot
           AGENTS.md references/*.md
 
+      - name: fmt-and-test-build-copilot
+        run: >-
+          rustfmt --edition 2024 --check bin/build-copilot.rs &&
+          rustc --edition 2024 --test bin/build-copilot.rs -o "${RUNNER_TEMP}/build-copilot-test" &&
+          "${RUNNER_TEMP}/build-copilot-test"
+
+      - name: check-copilot-freshness
+        run: >-
+          rustc --edition 2024 bin/build-copilot.rs -o "${RUNNER_TEMP}/build-copilot" &&
+          "${RUNNER_TEMP}/build-copilot" --agents-home . --check
+
       - name: test-check-routes
         run: >-
           rustc --edition 2024 --test bin/check-routes.rs -o "${RUNNER_TEMP}/check-routes-test" &&

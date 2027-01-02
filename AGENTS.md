@@ -9,7 +9,7 @@ DSH / opencode 等の共通指示正本（agy は `harness/agy/GEMINI.md`）。
 - agy 非適用（`~/.gemini/GEMINI.md` → `harness/agy/GEMINI.md`）。常在ルール変更時は
   `GEMINI.md` へも反映し、`bin/check-routes.rs --gemini-md ~/.gemini/GEMINI.md` で検証。
 - 参照・ツール・スキルの追加/改名/削除は同一コミットで下表更新し、`bin/check-routes.rs`
-  （`bin/check.rs --routes-only`）で孤立・リンク切れ・サイズ上限を検証。
+  （`bin/check.rs --routes-only`）で検証。常在変更時は `bin/build-copilot.rs` も再生成・`--check`。
 - 再現性ある事象は自律追記し根拠を短く報告（偶発不可）。判断順: 重複修正 > 毎ターン必須なら
   core 1〜3 行 > 条件付きなら `references/`＋下表 1 行 > 既存で十分なら報告。上限
   （**12,000 トークン**＝約 10,000 文字、目安 200 行）超過前は古い導線・詳細を分離/アーカイブ退避。

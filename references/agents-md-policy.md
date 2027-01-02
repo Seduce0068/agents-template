@@ -258,7 +258,7 @@ core が 12,000 トークン（日本語で約 10,000 文字）を超えたら�
 | 類型 | 例 | 許すこと | 禁じること |
 | --- | --- | --- | --- |
 | reference | `~/.config/opencode/AGENTS.md`、プロジェクト `AGENTS.md` | core への参照 1 本＋ハーネス/プロジェクト固有の追記 | core ルールの再掲・言い換え・弱体化 |
-| mirror | `harness/agy/GEMINI.md` | core の常在分を複製し、固有節を明示して加える | 追記専用スロット（不変条件）の削除・弱体化 |
+| mirror | `harness/agy/GEMINI.md`、`harness/copilot/copilot-instructions.md` | core の常在分を複製し、固有節を明示して加える | 追記専用スロット（不変条件）の削除・弱体化 |
 | field-replace | `harness/opencode/agents.json`、`opencode.jsonc` | 許可リスト内の指定フィールドの差し替え | 本文・`access` 等の無断置換、管理対象外の無関係キー削除、`read-only` / `tests-only` 権限の緩和 |
 | snapshot | `dsh-config/instructions/` 等の退避 | 実ファイルの復元用控えとしての記録 | 正本としての参照・手編集 |
 
@@ -354,6 +354,7 @@ core が 12,000 トークン（日本語で約 10,000 文字）を超えたら�
 | 対象 | 類型 | 棚卸し結果（2026-12-20） | 機械検証・不変条件 |
 | --- | --- | --- | --- |
 | `harness/agy/GEMINI.md`（`~/.gemini/GEMINI.md` → `harness/agy/GEMINI.md` の symlink） | mirror | `HARNESS_INVARIANTS` 10 マーカーを全保持、20 参照リンク有効、固有節（§1〜§8）を分離（検証ループ詳細・OKF 等は `references/` 参照＋レビュー対象）。core との二重管理コストあり | `bin/check-routes.rs`（CI、双方向 10 マーカー＋リンク）＋ `bin/check.rs`（ローカル、正本↔home 一致） |
+| `harness/copilot/copilot-instructions.md`（+ `overlay.md` / `managed-settings.example.json`） | mirror | `AGENTS.md`（`## 作業別ルーティング表` 以降）＋ `overlay.md` から決定論生成（10,000 文字上限） | `bin/build-copilot.rs --agents-home . --check`（CI、`rustfmt`・単体テスト・鮮度・雛形 fail-closed 検証）。展開先実ファイルは `--managed-settings <path>` |
 | `harness/opencode/agents.json` | field-replace | `agents/*.md` 8 体と 1:1 対応。`model` / `fallbackModels` と `accessPermissions` のみ上書き（本文・`access` の置換なし、`read-only` の `edit` / `shell` / `subagent` および `tests-only` の `shell` / `subagent` の `resource: "*"` deny 維持） | `bin/check-routes.rs`（CI、fail-closed）で許可キー・1:1 対応・frontmatter 整合・`read-only` / `tests-only` 権限不変条件を検査 |
 | `~/.config/opencode/opencode.jsonc`（MCP ブロック＋非 MCP フィールド） | field-replace / 混在 | `mcp` ブロックは `mcp.json` 正本から管理。`instructions` / `model` / プラグイン等の非 MCP フィールドは opencode 側で保持 | `bin/mcp-sync.rs --check` で `mcp` ブロック一致を検査（非 MCP フィールドは `--apply` 時も保持） |
 | `~/.config/opencode/AGENTS.md`（=`grobalOpencodeSettings/AGENTS.md`） | reference | 冒頭で `~/.agents/AGENTS.md` 参照を明記。opencode 固有（TODO・サブエージェント起動条件・MCP Code Mode）のみ追記し、コアの置換なし | `bin/check.rs` で `~/.agents/AGENTS.md` 参照を検査 |
