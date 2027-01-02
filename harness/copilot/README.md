@@ -37,7 +37,7 @@ rust-script bin/build-copilot.rs --managed-settings /path/to/.github-private/cop
 1. 組織の特殊リポジトリ `.github-private` に `copilot/managed-settings.json` として `managed-settings.example.json` をコピーします。
 2. `https://otel-collector.example.invalid` を自社の OpenTelemetry Collector エンドポイントへ置換します。
 3. 承認済み MCP サーバーがある場合は、`allowedMcpServers` に **`serverUrl`**（リモート文字列）または **`serverCommand`**（stdio コマンド・引数の文字列配列、例: `["npx", "-y", "@org/approved-mcp"]`）のみで登録します（1 エントリ 1 マッチャ）。
-4. コミット前に展開先の実ファイルへ `rust-script bin/build-copilot.rs --managed-settings copilot/managed-settings.json` を実行し、Pure JSON 構文・`serverName` 禁止・未知キー禁止・`telemetry.capture.identity: false`・`.invalid` プレースホルダ置換済みを検証します（`--check` は本リポジトリの雛形 `managed-settings.example.json` 専用です）。
+4. コミット前にテンプレート側ディレクトリから展開先の実ファイルへ `rust-script bin/build-copilot.rs --managed-settings /path/to/.github-private/copilot/managed-settings.json` を実行し、Pure JSON 構文・`serverName` 禁止・許可キー/型・`telemetry.protocol`（`http/protobuf` または `http/json`）・`telemetry.capture.identity: false`・`telemetry.endpoint` と `allowedMcpServers[].serverUrl` の `.invalid` プレースホルダ置換済みを検証します（`--check` は本リポジトリの雛形 `managed-settings.example.json` 専用です。`deniedMcpServers` の `.example.invalid` 例は運用対象へ置換または削除してください）。
 
 ### 3. ロールバック・無効化手順
 

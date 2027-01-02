@@ -391,7 +391,12 @@ fn reject_server_name_keys(value: &JsonValue) -> Result<(), String> {
     Ok(())
 }
 
-fn validate_mcp_matcher_entry(entry: &JsonValue, idx: usize, field: &str) -> Result<(), String> {
+fn validate_mcp_matcher_entry(
+    entry: &JsonValue,
+    idx: usize,
+    field: &str,
+    reject_invalid_tld: bool,
+) -> Result<(), String> {
     let entries = entry
         .as_object()
         .ok_or_else(|| format!("{field}[{idx}] must be an object"))?;
@@ -406,7 +411,11 @@ fn validate_mcp_matcher_entry(entry: &JsonValue, idx: usize, field: &str) -> Res
             let url = val
                 .as_str()
                 .ok_or_else(|| format!("{field}[{idx}].serverUrl must be a string"))?;
-            validate_https_url(url, &format!("{field}[{idx}].serverUrl"), false)
+            validate_https_url(
+                url,
+                &format!("{field}[{idx}].serverUrl"),
+                reject_invalid_tld,
+            )
         }
         "serverCommand" => {
             let cmd = val.as_array().ok_or_else(|| {
@@ -462,13 +471,32 @@ fn validate_https_url(url: &str, field: &str, reject_invalid_tld: bool) -> Resul
     let Some(rest) = trimmed.strip_prefix("https://") else {
         return Err(format!("{field} must use https:// scheme"));
     };
-    let host_port = rest.split('/').next().unwrap_or("");
-    let host = host_port.split(':').next().unwrap_or("");
-    if host.is_empty() {
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+    if authority.is_empty() {
+        return Err(format!("{field} must include a non-empty host"));
+    }
+    if authority.contains('@') {
+        return Err(format!("{field} must not contain userinfo (@)"));
+    }
+    let (host, port_opt) = match authority.rsplit_once(':') {
+        Some((h, p)) => (h, Some(p)),
+        None => (authority, None),
+    };
+    if let Some(p) = port_opt {
+        let port: u16 = p
+            .parse()
+            .map_err(|_| format!("{field} has invalid port: {p}"))?;
+        if port == 0 {
+            return Err(format!("{field} port must be 1..=65535"));
+        }
+    }
+    let host_norm = host.trim_end_matches('.');
+    if host_norm.is_empty() {
         return Err(format!("{field} must include a non-empty host"));
     }
     if reject_invalid_tld
-        && (host.eq_ignore_ascii_case("invalid") || host.to_ascii_lowercase().ends_with(".invalid"))
+        && (host_norm.eq_ignore_ascii_case("invalid")
+            || host_norm.to_ascii_lowercase().ends_with(".invalid"))
     {
         return Err(format!(
             "{field} must replace RFC 2606 .invalid placeholder before deployment"
@@ -498,9 +526,8 @@ fn validate_managed_settings_json_with_mode(
         .as_object()
         .ok_or_else(|| "managed-settings root must be a JSON object".to_string())?;
     reject_server_name_keys(&root)?;
-    check_allowed_keys(
-        root_obj,
-        &[
+    let root_allowed: &[&str] = match mode {
+        ValidationMode::Baseline => &[
             "permissions",
             "allowedMcpServers",
             "deniedMcpServers",
@@ -508,21 +535,71 @@ fn validate_managed_settings_json_with_mode(
             "sandbox",
             "telemetry",
         ],
-        "root",
-    )?;
+        ValidationMode::Deployed => &[
+            "permissions",
+            "allowedMcpServers",
+            "deniedMcpServers",
+            "strictKnownMarketplaces",
+            "sandbox",
+            "telemetry",
+            "forceRemoteSettingsRefresh",
+            "model",
+            "features",
+        ],
+    };
+    check_allowed_keys(root_obj, root_allowed, "root")?;
+    if let Some(v) = root.get("forceRemoteSettingsRefresh") {
+        if v.as_bool().is_none() {
+            return Err("forceRemoteSettingsRefresh must be a boolean".to_string());
+        }
+    }
+    if let Some(v) = root.get("model") {
+        match v.as_str() {
+            Some(s) if !s.trim().is_empty() => {}
+            _ => return Err("model must be a non-empty string".to_string()),
+        }
+    }
+    if let Some(v) = root.get("features") {
+        if v.as_object().is_none() {
+            return Err("features must be an object".to_string());
+        }
+    }
 
     let permissions = root
         .get("permissions")
         .and_then(JsonValue::as_object)
         .ok_or_else(|| "missing or non-object key: permissions".to_string())?;
-    check_allowed_keys(
-        permissions,
-        &[
+    let perm_allowed: &[&str] = match mode {
+        ValidationMode::Baseline => &[
             "disableBypassPermissionsMode",
             "disableAssistedPermissionsMode",
         ],
-        "permissions",
-    )?;
+        ValidationMode::Deployed => &[
+            "disableBypassPermissionsMode",
+            "disableAssistedPermissionsMode",
+            "allow",
+            "deny",
+            "ask",
+        ],
+    };
+    check_allowed_keys(permissions, perm_allowed, "permissions")?;
+    for list_key in ["allow", "deny", "ask"] {
+        if let Some(arr_val) = root.get("permissions").and_then(|pv| pv.get(list_key)) {
+            let arr = arr_val
+                .as_array()
+                .ok_or_else(|| format!("permissions.{list_key} must be an array of strings"))?;
+            for (i, item) in arr.iter().enumerate() {
+                match item.as_str() {
+                    Some(s) if !s.trim().is_empty() => {}
+                    _ => {
+                        return Err(format!(
+                            "permissions.{list_key}[{i}] must be a non-empty string"
+                        ));
+                    }
+                }
+            }
+        }
+    }
     let perm_val = root.get("permissions").expect("checked above");
     if perm_val
         .get("disableBypassPermissionsMode")
@@ -554,7 +631,7 @@ fn validate_managed_settings_json_with_mode(
         }
         ValidationMode::Deployed => {
             for (idx, entry) in allowed_mcp.iter().enumerate() {
-                validate_mcp_matcher_entry(entry, idx, "allowedMcpServers")?;
+                validate_mcp_matcher_entry(entry, idx, "allowedMcpServers", true)?;
             }
         }
     }
@@ -564,7 +641,7 @@ fn validate_managed_settings_json_with_mode(
             .as_array()
             .ok_or_else(|| "deniedMcpServers must be an array".to_string())?;
         for (idx, entry) in denied.iter().enumerate() {
-            validate_mcp_matcher_entry(entry, idx, "deniedMcpServers")?;
+            validate_mcp_matcher_entry(entry, idx, "deniedMcpServers", false)?;
         }
     }
 
@@ -572,7 +649,7 @@ fn validate_managed_settings_json_with_mode(
         .get("strictKnownMarketplaces")
         .and_then(JsonValue::as_array)
         .ok_or_else(|| "missing or non-array key: strictKnownMarketplaces".to_string())?;
-    if !marketplaces.is_empty() {
+    if mode == ValidationMode::Baseline && !marketplaces.is_empty() {
         return Err(
             "strictKnownMarketplaces must be an empty array [] in fail-closed baseline template"
                 .to_string(),
@@ -585,16 +662,27 @@ fn validate_managed_settings_json_with_mode(
     let sandbox_obj = sandbox
         .as_object()
         .ok_or_else(|| "sandbox must be an object".to_string())?;
-    check_allowed_keys(
-        sandbox_obj,
-        &[
+    let sandbox_allowed: &[&str] = match mode {
+        ValidationMode::Baseline => &[
             "enabled",
             "failIfUnavailable",
             "allowBypass",
             "sandboxMcpServers",
         ],
-        "sandbox",
-    )?;
+        ValidationMode::Deployed => &[
+            "enabled",
+            "failIfUnavailable",
+            "allowBypass",
+            "sandboxMcpServers",
+            "sandboxLspServers",
+        ],
+    };
+    check_allowed_keys(sandbox_obj, sandbox_allowed, "sandbox")?;
+    if let Some(v) = sandbox.get("sandboxLspServers") {
+        if v.as_bool().is_none() {
+            return Err("sandbox.sandboxLspServers must be a boolean".to_string());
+        }
+    }
     if sandbox.get("enabled").and_then(JsonValue::as_bool) != Some(true) {
         return Err("sandbox.enabled must be true".to_string());
     }
@@ -622,17 +710,42 @@ fn validate_managed_settings_json_with_mode(
     let telemetry_obj = telemetry
         .as_object()
         .ok_or_else(|| "telemetry must be an object".to_string())?;
-    check_allowed_keys(
-        telemetry_obj,
-        &[
+    let tel_allowed: &[&str] = match mode {
+        ValidationMode::Baseline => &[
             "enabled",
             "endpoint",
             "protocol",
             "lockCaptureContent",
             "capture",
         ],
-        "telemetry",
-    )?;
+        ValidationMode::Deployed => &[
+            "enabled",
+            "endpoint",
+            "protocol",
+            "lockCaptureContent",
+            "capture",
+            "serviceName",
+            "resourceAttributes",
+            "headers",
+            "headersProvider",
+        ],
+    };
+    check_allowed_keys(telemetry_obj, tel_allowed, "telemetry")?;
+    for str_key in ["serviceName", "headersProvider"] {
+        if let Some(v) = telemetry.get(str_key) {
+            match v.as_str() {
+                Some(s) if !s.trim().is_empty() => {}
+                _ => return Err(format!("telemetry.{str_key} must be a non-empty string")),
+            }
+        }
+    }
+    for obj_key in ["resourceAttributes", "headers"] {
+        if let Some(v) = telemetry.get(obj_key) {
+            if v.as_object().is_none() {
+                return Err(format!("telemetry.{obj_key} must be an object"));
+            }
+        }
+    }
     if telemetry.get("enabled").and_then(JsonValue::as_bool) != Some(true) {
         return Err("telemetry.enabled must be true".to_string());
     }
@@ -641,10 +754,10 @@ fn validate_managed_settings_json_with_mode(
         _ => return Err("telemetry.endpoint must be a non-empty https:// URL string".to_string()),
     }
     match telemetry.get("protocol").and_then(JsonValue::as_str) {
-        Some("http/protobuf" | "http/json" | "grpc") => {}
+        Some("http/protobuf" | "http/json") => {}
         Some(other) => {
             return Err(format!(
-                "telemetry.protocol has unsupported value \"{other}\"; expected http/protobuf, http/json, or grpc"
+                "telemetry.protocol has unsupported value \"{other}\"; expected http/protobuf or http/json"
             ));
         }
         None => return Err("missing or non-string key: telemetry.protocol".to_string()),
@@ -737,6 +850,12 @@ where
             }
             other => return Err(format!("unknown argument: {other}")),
         }
+    }
+    if managed_settings.is_some() && (check || out.is_some() || agents_home != Path::new(".")) {
+        return Err(
+            "--managed-settings is a standalone mode and cannot be combined with --agents-home, --out, or --check"
+                .to_string(),
+        );
     }
     Ok(Args {
         agents_home,
@@ -991,8 +1110,20 @@ mod tests {
 
     #[test]
     fn generates_and_checks_end_to_end() {
-        let root = env::temp_dir().join(format!("build-copilot-test-{}", std::process::id()));
+        struct TempDirGuard(PathBuf);
+        impl Drop for TempDirGuard {
+            fn drop(&mut self) {
+                let _ = fs::remove_dir_all(&self.0);
+            }
+        }
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let root =
+            env::temp_dir().join(format!("build-copilot-test-{}-{nanos}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
+        let _guard = TempDirGuard(root.clone());
         fs::create_dir_all(root.join("harness/copilot")).unwrap();
         fs::write(
             root.join("AGENTS.md"),
@@ -1011,14 +1142,6 @@ mod tests {
         .unwrap();
 
         let custom_out = root.join("target/.github/copilot-instructions.md");
-        struct TempDirGuard(PathBuf);
-        impl Drop for TempDirGuard {
-            fn drop(&mut self) {
-                let _ = fs::remove_dir_all(&self.0);
-            }
-        }
-        let _guard = TempDirGuard(root.clone());
-
         let gen_args = Args {
             agents_home: root.clone(),
             out: Some(custom_out.clone()),
@@ -1110,5 +1233,60 @@ mod tests {
                 .unwrap_err()
                 .contains("serverName")
         );
+
+        // Official optional deployed keys documented in README / GitHub Docs must pass
+        let deployed_ext = deployed_ok
+            .replace(
+                "\"strictKnownMarketplaces\": [],",
+                "\"forceRemoteSettingsRefresh\": true, \"strictKnownMarketplaces\": [{\"source\": \"github\", \"repo\": \"org/marketplace\"}],",
+            )
+            .replace(
+                "\"disableAssistedPermissionsMode\": true",
+                "\"disableAssistedPermissionsMode\": true, \"deny\": [\"Shell(rm -rf *)\"], \"ask\": [], \"allow\": []",
+            )
+            .replace("\"http/protobuf\"", "\"http/json\"");
+        assert!(
+            validate_managed_settings_json_with_mode(&deployed_ext, ValidationMode::Deployed)
+                .is_ok()
+        );
+
+        // Unsupported grpc protocol must fail
+        let grpc = deployed_ok.replace("\"http/protobuf\"", "\"grpc\"");
+        assert!(validate_managed_settings_json_with_mode(&grpc, ValidationMode::Deployed).is_err());
+
+        // URL bypasses (userinfo, trailing dot, .invalid in allowedMcpServers) must fail
+        let userinfo = deployed_ok.replace(
+            "https://otel-collector.example.org",
+            "https://user@otel-collector.example.invalid/",
+        );
+        assert!(
+            validate_managed_settings_json_with_mode(&userinfo, ValidationMode::Deployed).is_err()
+        );
+
+        let trailing_dot = deployed_ok.replace(
+            "https://otel-collector.example.org",
+            "https://otel-collector.example.invalid.",
+        );
+        assert!(
+            validate_managed_settings_json_with_mode(&trailing_dot, ValidationMode::Deployed)
+                .is_err()
+        );
+
+        let allowed_invalid = deployed_ok.replace(
+            "https://mcp.example.org/v1",
+            "https://mcp.example.invalid/v1",
+        );
+        assert!(
+            validate_managed_settings_json_with_mode(&allowed_invalid, ValidationMode::Deployed)
+                .is_err()
+        );
+
+        // CLI flag exclusivity
+        let conflict = parse_args_from(
+            ["--managed-settings", "ms.json", "--check"]
+                .into_iter()
+                .map(String::from),
+        );
+        assert!(conflict.is_err());
     }
 }
