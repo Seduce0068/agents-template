@@ -29,7 +29,8 @@
       "responses": false,
       "toolArguments": false,
       "toolOutput": false,
-      "policyDetail": false
+      "policyDetail": false,
+      "identity": false
     }
   }
 }
