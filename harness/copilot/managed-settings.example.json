@@ -1,0 +1,35 @@
+{
+  "permissions": {
+    "disableBypassPermissionsMode": "disable",
+    "disableAssistedPermissionsMode": true
+  },
+  "allowedMcpServers": [],
+  "deniedMcpServers": [
+    {
+      "serverUrl": "https://untrusted-mcp.example.invalid/*"
+    },
+    {
+      "serverCommand": ["npx", "-y", "@untrusted/mcp-server"]
+    }
+  ],
+  "strictKnownMarketplaces": [],
+  "sandbox": {
+    "enabled": true,
+    "failIfUnavailable": true,
+    "allowBypass": false,
+    "sandboxMcpServers": true
+  },
+  "telemetry": {
+    "enabled": true,
+    "endpoint": "https://otel-collector.example.invalid",
+    "protocol": "http/protobuf",
+    "lockCaptureContent": true,
+    "capture": {
+      "prompts": false,
+      "responses": false,
+      "toolArguments": false,
+      "toolOutput": false,
+      "policyDetail": false
+    }
+  }
+}
