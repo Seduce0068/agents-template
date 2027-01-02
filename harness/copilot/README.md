@@ -12,6 +12,8 @@ Visual Studio 混在環境）向けの最小設定テンプレートを収めま
 | `overlay.md` | Copilot 固有の薄い差分（正本） | リポジトリ内保持 |
 | `copilot-instructions.md` | `bin/build-copilot.rs` の既定生成物 | 対象リポの `.github/copilot-instructions.md` |
 | `managed-settings.example.json` | 最小セキュアな Enterprise managed settings 雛形（Pure JSON） | `.github-private/copilot/managed-settings.json` |
+| `org-rulesets.example.json` | Organization ruleset の fail-closed 雛形 | GitHub Organization Rulesets |
+| `org-mcp-policy.example.json` | Organization MCP ポリシーの宣言的マニフェスト雛形 | 組織ガバナンス管理リポジトリ |
 
 ## 展開手順
 
@@ -29,6 +31,10 @@ rust-script bin/build-copilot.rs --agents-home . --check
 
 # 展開先の実ファイル（approved MCP 登録済み・.invalid 置換済み）を検証
 rust-script bin/build-copilot.rs --managed-settings /path/to/.github-private/copilot/managed-settings.json
+
+# 補完ガバナンス雛形（org-rulesets / org-mcp-policy）の検証
+rust-script bin/build-copilot.rs --org-rulesets harness/copilot/org-rulesets.example.json
+rust-script bin/build-copilot.rs --org-mcp-policy harness/copilot/org-mcp-policy.example.json
 ```
 
 - **二重注入回避の前提**: `bin/build-copilot.rs` は `AGENTS.md`（共有コア）と `overlay.md` を連結して出力します。
@@ -102,6 +108,22 @@ rust-script bin/build-copilot.rs --managed-settings /path/to/.github-private/cop
   本雛形では既定に含めず必要組織のみ追加します。
 - **`permissions.allow` / `deny` / `ask`:** 空配列であっても宣言すると未一致操作がすべて承認要求へ倒れるため、
   運用要件を確認したうえで追加します。
+
+### 補完ガバナンス雛形（非 VS Code 系 IDE / Cloud Agent 向け）
+
+`managed-settings.json` が対象外・一部非対応となるクライアント（Eclipse / Visual Studio / JetBrains / Cloud Agent）では、
+以下の宣言的 JSON 雛形を Organization 側で適用して補完統制を行います。
+
+- **`org-rulesets.example.json`**: デフォルトブランチ保護（deletion / non-fast-forward 禁止）、PR レビュー必須
+  （stale 破棄・コードオーナー・last push 承認・スレッド解決）、必須ステータスチェック、および
+  `bypass_actors: []` の fail-closed ベースライン。実際の必須チェック名は呼び出し構成に合わせて調整します
+  （例: `repo-hygiene.yml` 経由時は `hygiene / pr-harness-guard / check-author-harness`）。
+  導入時は `enforcement: "evaluate"` で試験評価した後に `"active"` へ切り替え、
+  検証器（`build-copilot.rs --org-rulesets`）は本番の `"active"` ベースライン専用です。
+  異常時は `"evaluate"` への戻しまたは `bypass_actors` ではなく revert でロールバックします。
+- **`org-mcp-policy.example.json`**: `default_policy: "deny"`、`allow_custom_servers: false`、
+  `allow_unverified_marketplaces: false`、`require_https_endpoints: true`、`allowed_servers: []` を備えた
+  **宣言的ポリシーマニフェスト雛形**です（GitHub API の生ペイロードではなく社内統制・検証用スキーマ）。
 
 [ms-ref]: https://docs.github.com/en/copilot/reference/enterprise-administrators/enterprise-managed-settings
 [ms-deploy]: https://docs.github.com/en/copilot/how-tos/administer-copilot/manage-for-enterprise/use-managed-settings/deploy-managed-settings

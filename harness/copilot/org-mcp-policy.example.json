@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "default_policy": "deny",
+  "allow_custom_servers": false,
+  "allow_unverified_marketplaces": false,
+  "require_https_endpoints": true,
+  "allowed_servers": [],
+  "denied_servers": [],
+  "notes": "Fail-closed Organization MCP policy baseline for GitHub Copilot Enterprise / Cloud Agent / mixed-IDE environments. Add approved server entries explicitly only after security review and owner sign-off."
+}

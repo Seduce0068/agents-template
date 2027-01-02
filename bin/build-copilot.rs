@@ -11,6 +11,8 @@
 //! Usage:
 //!   rust-script bin/build-copilot.rs [--agents-home <dir>] [--out <path>] [--check]
 //!   rust-script bin/build-copilot.rs --managed-settings <path>
+//!   rust-script bin/build-copilot.rs --org-rulesets <path>
+//!   rust-script bin/build-copilot.rs --org-mcp-policy <path>
 
 #![forbid(unsafe_code)]
 #![deny(warnings)]
@@ -56,7 +58,7 @@ fn render_copilot_md(agents_md: &str, overlay_md: &str) -> Result<String, String
 enum JsonValue {
     Null,
     Bool(bool),
-    Number,
+    Number(String),
     String(String),
     Array(Vec<JsonValue>),
     Object(Vec<(String, JsonValue)>),
@@ -87,6 +89,13 @@ impl JsonValue {
     fn as_bool(&self) -> Option<bool> {
         match self {
             JsonValue::Bool(b) => Some(*b),
+            _ => None,
+        }
+    }
+
+    fn as_u64(&self) -> Option<u64> {
+        match self {
+            JsonValue::Number(raw) => raw.parse::<u64>().ok(),
             _ => None,
         }
     }
@@ -136,7 +145,13 @@ impl<'a> JsonParser<'a> {
                 .expect_literal(b"false")
                 .map(|()| JsonValue::Bool(false)),
             Some(b'n') => self.expect_literal(b"null").map(|()| JsonValue::Null),
-            Some(b'-' | b'0'..=b'9') => self.parse_number().map(|()| JsonValue::Number),
+            Some(b'-' | b'0'..=b'9') => {
+                let start = self.pos;
+                self.parse_number()?;
+                let raw = std::str::from_utf8(&self.bytes[start..self.pos])
+                    .map_err(|_| "invalid UTF-8 in number".to_string())?;
+                Ok(JsonValue::Number(raw.to_string()))
+            }
             Some(ch) => Err(format!(
                 "unexpected byte '{}' at offset {}",
                 ch as char, self.pos
@@ -877,7 +892,7 @@ fn validate_managed_settings_json_with_mode(
             }
             if !matches!(
                 av,
-                JsonValue::String(_) | JsonValue::Bool(_) | JsonValue::Number
+                JsonValue::String(_) | JsonValue::Bool(_) | JsonValue::Number(_)
             ) {
                 return Err(format!(
                     "telemetry.resourceAttributes.{k} must be a string, boolean, or number"
@@ -942,10 +957,274 @@ fn validate_managed_settings_json_with_mode(
     Ok(())
 }
 
+fn validate_org_rulesets_json(input: &str) -> Result<(), String> {
+    let mut parser = JsonParser::new(input);
+    let root = parser.parse_value()?;
+    parser.skip_ws();
+    if parser.pos != parser.bytes.len() {
+        return Err(format!(
+            "trailing characters after JSON root at offset {}",
+            parser.pos
+        ));
+    }
+    let obj = root
+        .as_object()
+        .ok_or_else(|| "org-rulesets root must be a JSON object".to_string())?;
+    const ALLOWED_ROOT_KEYS: &[&str] = &[
+        "name",
+        "target",
+        "enforcement",
+        "conditions",
+        "bypass_actors",
+        "rules",
+    ];
+    for (k, _) in obj {
+        if !ALLOWED_ROOT_KEYS.contains(&k.as_str()) {
+            return Err(format!("unknown key in org-rulesets: \"{k}\""));
+        }
+    }
+    match root.get("name").and_then(JsonValue::as_str) {
+        Some(name) if !name.trim().is_empty() => {}
+        _ => return Err("org-rulesets.name must be a non-empty string".to_string()),
+    }
+    if root.get("target").and_then(JsonValue::as_str) != Some("branch") {
+        return Err("org-rulesets.target must be \"branch\"".to_string());
+    }
+    if root.get("enforcement").and_then(JsonValue::as_str) != Some("active") {
+        return Err("org-rulesets.enforcement must be \"active\"".to_string());
+    }
+    let ref_name = root
+        .get("conditions")
+        .and_then(|c| c.get("ref_name"))
+        .ok_or_else(|| "org-rulesets.conditions.ref_name is required".to_string())?;
+    let include = ref_name
+        .get("include")
+        .and_then(JsonValue::as_array)
+        .ok_or_else(|| "org-rulesets.conditions.ref_name.include must be an array".to_string())?;
+    if include.iter().any(|v| v.as_str().is_none()) {
+        return Err("org-rulesets.conditions.ref_name.include entries must be strings".to_string());
+    }
+    if !include
+        .iter()
+        .any(|v| v.as_str() == Some("~DEFAULT_BRANCH"))
+    {
+        return Err(
+            "org-rulesets.conditions.ref_name.include must contain \"~DEFAULT_BRANCH\"".to_string(),
+        );
+    }
+    let exclude = ref_name
+        .get("exclude")
+        .and_then(JsonValue::as_array)
+        .ok_or_else(|| "org-rulesets.conditions.ref_name.exclude must be an array".to_string())?;
+    if !exclude.is_empty() {
+        return Err(
+            "org-rulesets.conditions.ref_name.exclude must be an empty array []".to_string(),
+        );
+    }
+    match root.get("bypass_actors").and_then(JsonValue::as_array) {
+        Some(items) if items.is_empty() => {}
+        _ => return Err("org-rulesets.bypass_actors must be an empty array []".to_string()),
+    }
+    let rules = root
+        .get("rules")
+        .and_then(JsonValue::as_array)
+        .ok_or_else(|| "org-rulesets.rules must be an array".to_string())?;
+    let mut has_deletion = false;
+    let mut has_non_ff = false;
+    let mut has_pr = false;
+    let mut has_checks = false;
+    for rule in rules {
+        match rule.get("type").and_then(JsonValue::as_str) {
+            Some("deletion") => has_deletion = true,
+            Some("non_fast_forward") => has_non_ff = true,
+            Some("pull_request") => {
+                let params = rule
+                    .get("parameters")
+                    .ok_or_else(|| "pull_request rule must include parameters".to_string())?;
+                match params
+                    .get("required_approving_review_count")
+                    .and_then(JsonValue::as_u64)
+                {
+                    Some(n) if n >= 1 => {}
+                    _ => {
+                        return Err(
+                            "pull_request.required_approving_review_count must be an integer >= 1"
+                                .to_string(),
+                        );
+                    }
+                }
+                for bool_key in [
+                    "dismiss_stale_reviews_on_push",
+                    "require_code_owner_review",
+                    "require_last_push_approval",
+                    "required_review_thread_resolution",
+                ] {
+                    if params.get(bool_key).and_then(JsonValue::as_bool) != Some(true) {
+                        return Err(format!("pull_request.{bool_key} must be true"));
+                    }
+                }
+                has_pr = true;
+            }
+            Some("required_status_checks") => {
+                let params = rule.get("parameters").ok_or_else(|| {
+                    "required_status_checks rule must include parameters".to_string()
+                })?;
+                if params
+                    .get("strict_required_status_checks_policy")
+                    .and_then(JsonValue::as_bool)
+                    != Some(true)
+                {
+                    return Err(
+                        "required_status_checks.strict_required_status_checks_policy must be true"
+                            .to_string(),
+                    );
+                }
+                let checks = params
+                    .get("required_status_checks")
+                    .and_then(JsonValue::as_array)
+                    .ok_or_else(|| {
+                        "required_status_checks.required_status_checks must be an array".to_string()
+                    })?;
+                if checks.is_empty() {
+                    return Err(
+                        "required_status_checks.required_status_checks must be non-empty"
+                            .to_string(),
+                    );
+                }
+                for check in checks {
+                    match check.get("context").and_then(JsonValue::as_str) {
+                        Some(ctx) if !ctx.trim().is_empty() => {}
+                        _ => {
+                            return Err(
+                                "each required_status_checks entry must have a non-empty string context"
+                                    .to_string(),
+                            );
+                        }
+                    }
+                }
+                has_checks = true;
+            }
+            Some(other) => {
+                return Err(format!("unknown rule type in org-rulesets: \"{other}\""));
+            }
+            None => {
+                return Err("each org-rulesets rule must have a string type".to_string());
+            }
+        }
+    }
+    if !(has_deletion && has_non_ff && has_pr && has_checks) {
+        return Err(
+            "org-rulesets.rules must include deletion, non_fast_forward, pull_request, and required_status_checks"
+                .to_string(),
+        );
+    }
+    Ok(())
+}
+
+fn validate_mcp_server_entries(entries: &[JsonValue], field: &str) -> Result<(), String> {
+    const ALLOWED_URL_KEYS: &[&str] = &["url", "serverUrl", "endpoint"];
+    for entry in entries {
+        match entry {
+            JsonValue::String(s) => {
+                validate_https_url(s, &format!("org-mcp-policy.{field}[]"), true)?;
+            }
+            JsonValue::Object(pairs) => {
+                if pairs.len() != 1 {
+                    return Err(format!(
+                        "org-mcp-policy.{field} object entries must contain exactly one URL key (url, serverUrl, or endpoint)"
+                    ));
+                }
+                let (k, v) = &pairs[0];
+                if !ALLOWED_URL_KEYS.contains(&k.as_str()) {
+                    return Err(format!(
+                        "unknown key \"{k}\" in org-mcp-policy.{field} entry; expected one of url, serverUrl, endpoint"
+                    ));
+                }
+                let url = v
+                    .as_str()
+                    .ok_or_else(|| format!("org-mcp-policy.{field}.{k} must be a string"))?;
+                validate_https_url(url, &format!("org-mcp-policy.{field}.{k}"), true)?;
+            }
+            _ => {
+                return Err(format!(
+                    "org-mcp-policy.{field} entries must be HTTPS URL strings or single-key URL objects"
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+fn validate_org_mcp_policy_json(input: &str) -> Result<(), String> {
+    let mut parser = JsonParser::new(input);
+    let root = parser.parse_value()?;
+    parser.skip_ws();
+    if parser.pos != parser.bytes.len() {
+        return Err(format!(
+            "trailing characters after JSON root at offset {}",
+            parser.pos
+        ));
+    }
+    let obj = root
+        .as_object()
+        .ok_or_else(|| "org-mcp-policy root must be a JSON object".to_string())?;
+    const ALLOWED_ROOT_KEYS: &[&str] = &[
+        "schema_version",
+        "default_policy",
+        "allow_custom_servers",
+        "allow_unverified_marketplaces",
+        "require_https_endpoints",
+        "allowed_servers",
+        "denied_servers",
+        "notes",
+    ];
+    for (k, _) in obj {
+        if !ALLOWED_ROOT_KEYS.contains(&k.as_str()) {
+            return Err(format!("unknown key in org-mcp-policy: \"{k}\""));
+        }
+    }
+    if root.get("schema_version").and_then(JsonValue::as_u64) != Some(1) {
+        return Err("org-mcp-policy.schema_version must be integer 1".to_string());
+    }
+    if root.get("default_policy").and_then(JsonValue::as_str) != Some("deny") {
+        return Err("org-mcp-policy.default_policy must be \"deny\"".to_string());
+    }
+    for flag in ["allow_custom_servers", "allow_unverified_marketplaces"] {
+        if root.get(flag).and_then(JsonValue::as_bool) != Some(false) {
+            return Err(format!("org-mcp-policy.{flag} must be false"));
+        }
+    }
+    if root
+        .get("require_https_endpoints")
+        .and_then(JsonValue::as_bool)
+        != Some(true)
+    {
+        return Err("org-mcp-policy.require_https_endpoints must be true".to_string());
+    }
+    let allowed = root
+        .get("allowed_servers")
+        .and_then(JsonValue::as_array)
+        .ok_or_else(|| "org-mcp-policy.allowed_servers must be an array".to_string())?;
+    validate_mcp_server_entries(allowed, "allowed_servers")?;
+    let denied = root
+        .get("denied_servers")
+        .and_then(JsonValue::as_array)
+        .ok_or_else(|| "org-mcp-policy.denied_servers must be an array".to_string())?;
+    validate_mcp_server_entries(denied, "denied_servers")?;
+    if let Some(notes) = root.get("notes") {
+        if notes.as_str().is_none() {
+            return Err("org-mcp-policy.notes must be a string".to_string());
+        }
+    }
+    Ok(())
+}
+
 struct Args {
     agents_home: PathBuf,
     out: Option<PathBuf>,
     managed_settings: Option<PathBuf>,
+    org_rulesets: Option<PathBuf>,
+    org_mcp_policy: Option<PathBuf>,
     check: bool,
 }
 
@@ -957,6 +1236,8 @@ where
     let mut agents_home_set = false;
     let mut out = None;
     let mut managed_settings = None;
+    let mut org_rulesets = None;
+    let mut org_mcp_policy = None;
     let mut check = false;
     while let Some(arg) = iter.next() {
         match arg.as_str() {
@@ -979,18 +1260,41 @@ where
                     .ok_or_else(|| "--managed-settings requires a path".to_string())?;
                 managed_settings = Some(PathBuf::from(value));
             }
+            "--org-rulesets" => {
+                let value = iter
+                    .next()
+                    .ok_or_else(|| "--org-rulesets requires a path".to_string())?;
+                org_rulesets = Some(PathBuf::from(value));
+            }
+            "--org-mcp-policy" => {
+                let value = iter
+                    .next()
+                    .ok_or_else(|| "--org-mcp-policy requires a path".to_string())?;
+                org_mcp_policy = Some(PathBuf::from(value));
+            }
             "--check" => check = true,
             "--help" | "-h" => {
                 println!("Usage: build-copilot [--agents-home <dir>] [--out <path>] [--check]");
                 println!("       build-copilot --managed-settings <path>");
+                println!("       build-copilot --org-rulesets <path>");
+                println!("       build-copilot --org-mcp-policy <path>");
                 std::process::exit(0);
             }
             other => return Err(format!("unknown argument: {other}")),
         }
     }
-    if managed_settings.is_some() && (check || out.is_some() || agents_home_set) {
+    let standalone_count = usize::from(managed_settings.is_some())
+        + usize::from(org_rulesets.is_some())
+        + usize::from(org_mcp_policy.is_some());
+    if standalone_count > 1 {
         return Err(
-            "--managed-settings is a standalone mode and cannot be combined with --agents-home, --out, or --check"
+            "--managed-settings, --org-rulesets, and --org-mcp-policy are mutually exclusive standalone modes"
+                .to_string(),
+        );
+    }
+    if standalone_count == 1 && (check || out.is_some() || agents_home_set) {
+        return Err(
+            "standalone validation flags cannot be combined with --agents-home, --out, or --check"
                 .to_string(),
         );
     }
@@ -998,6 +1302,8 @@ where
         agents_home,
         out,
         managed_settings,
+        org_rulesets,
+        org_mcp_policy,
         check,
     })
 }
@@ -1010,6 +1316,24 @@ fn run(args: &Args) -> Result<String, String> {
         return Ok(format!(
             "OK: {} passed deployed managed-settings validation",
             ms_path.display()
+        ));
+    }
+    if let Some(rulesets_path) = &args.org_rulesets {
+        let content = fs::read_to_string(rulesets_path)
+            .map_err(|e| format!("failed to read {}: {e}", rulesets_path.display()))?;
+        validate_org_rulesets_json(&content)?;
+        return Ok(format!(
+            "OK: {} passed org-rulesets validation",
+            rulesets_path.display()
+        ));
+    }
+    if let Some(mcp_path) = &args.org_mcp_policy {
+        let content = fs::read_to_string(mcp_path)
+            .map_err(|e| format!("failed to read {}: {e}", mcp_path.display()))?;
+        validate_org_mcp_policy_json(&content)?;
+        return Ok(format!(
+            "OK: {} passed org-mcp-policy validation",
+            mcp_path.display()
         ));
     }
     let agents_path = args.agents_home.join("AGENTS.md");
@@ -1134,6 +1458,163 @@ mod tests {
 
     const VALID_BASELINE_JSON: &str =
         include_str!("../harness/copilot/managed-settings.example.json");
+    const VALID_ORG_RULESETS_JSON: &str =
+        include_str!("../harness/copilot/org-rulesets.example.json");
+    const VALID_ORG_MCP_POLICY_JSON: &str =
+        include_str!("../harness/copilot/org-mcp-policy.example.json");
+
+    #[test]
+    fn validates_org_governance_templates_and_fails_closed() {
+        validate_org_rulesets_json(VALID_ORG_RULESETS_JSON).expect("baseline rulesets valid");
+        validate_org_mcp_policy_json(VALID_ORG_MCP_POLICY_JSON).expect("baseline mcp policy valid");
+
+        for bad in [
+            VALID_ORG_RULESETS_JSON.replace("\"bypass_actors\": []", "\"bypass_actors\": [{}]"),
+            VALID_ORG_RULESETS_JSON.replace("\"~DEFAULT_BRANCH\"", "\"main\""),
+            VALID_ORG_RULESETS_JSON
+                .replace("\"exclude\": []", "\"exclude\": [\"~DEFAULT_BRANCH\"]"),
+            VALID_ORG_RULESETS_JSON.replace("\"exclude\": []", "\"exclude\": [\"*\"]"),
+            VALID_ORG_RULESETS_JSON.replace("\"exclude\": []", "\"exclude\": [\"~ALL\"]"),
+            VALID_ORG_RULESETS_JSON.replace("\"exclude\": []", "\"exclude\": [\"main\"]"),
+            VALID_ORG_RULESETS_JSON.replace("\"~DEFAULT_BRANCH\"", "123"),
+            VALID_ORG_RULESETS_JSON.replace(
+                "\"required_approving_review_count\": 1",
+                "\"required_approving_review_count\": 0",
+            ),
+            VALID_ORG_RULESETS_JSON.replace(
+                "\"require_code_owner_review\": true",
+                "\"require_code_owner_review\": false",
+            ),
+            VALID_ORG_RULESETS_JSON.replace(
+                "\"required_review_thread_resolution\": true",
+                "\"required_review_thread_resolution\": false",
+            ),
+            VALID_ORG_RULESETS_JSON.replace(
+                "\"strict_required_status_checks_policy\": true",
+                "\"strict_required_status_checks_policy\": false",
+            ),
+            VALID_ORG_RULESETS_JSON.replace("\"check-author-harness\"", "\"\""),
+            VALID_ORG_RULESETS_JSON.replace("\"type\": \"deletion\"", "\"type\": \"unknown_rule\""),
+            VALID_ORG_RULESETS_JSON.replace(
+                "\"name\": \"enterprise-copilot-baseline-ruleset\",",
+                "\"name\": \"x\", \"extra\": true,",
+            ),
+        ] {
+            assert!(
+                validate_org_rulesets_json(&bad).is_err(),
+                "expected rulesets error for: {bad}"
+            );
+        }
+
+        for bad in [
+            VALID_ORG_MCP_POLICY_JSON.replace(
+                "\"default_policy\": \"deny\"",
+                "\"default_policy\": \"allow\"",
+            ),
+            VALID_ORG_MCP_POLICY_JSON.replace("\"schema_version\": 1", "\"schema_version\": 2"),
+            VALID_ORG_MCP_POLICY_JSON
+                .replace("\"allowed_servers\": []", "\"allowed_servers\": [null]"),
+            VALID_ORG_MCP_POLICY_JSON.replace(
+                "\"allowed_servers\": []",
+                "\"allowed_servers\": [\"http://insecure.example.invalid\"]",
+            ),
+            VALID_ORG_MCP_POLICY_JSON.replace(
+                "\"allowed_servers\": []",
+                "\"allowed_servers\": [{\"serverUrl\": \"http://insecure.example.invalid\"}]",
+            ),
+            VALID_ORG_MCP_POLICY_JSON.replace(
+                "\"allowed_servers\": []",
+                "\"allowed_servers\": [\"HTTP://insecure.example.invalid\"]",
+            ),
+            VALID_ORG_MCP_POLICY_JSON.replace(
+                "\"allowed_servers\": []",
+                "\"allowed_servers\": [\"ftp://example.invalid\"]",
+            ),
+            VALID_ORG_MCP_POLICY_JSON.replace(
+                "\"allowed_servers\": []",
+                "\"allowed_servers\": [\"ws://example.invalid\"]",
+            ),
+            VALID_ORG_MCP_POLICY_JSON.replace(
+                "\"allowed_servers\": []",
+                "\"allowed_servers\": [\"https://\"]",
+            ),
+            VALID_ORG_MCP_POLICY_JSON.replace(
+                "\"allowed_servers\": []",
+                "\"allowed_servers\": [{\"name\": \"x\"}]",
+            ),
+            VALID_ORG_MCP_POLICY_JSON.replace(
+                "\"allowed_servers\": []",
+                "\"allowed_servers\": [{\"serverUrl\": \"https://mcp.example.invalid\", \"extra\": true}]",
+            ),
+            VALID_ORG_MCP_POLICY_JSON.replace(
+                "\"denied_servers\": []",
+                "\"denied_servers\": [\"HTTP://bad.example.invalid\"]",
+            ),
+            VALID_ORG_MCP_POLICY_JSON.replace(
+                "\"allowed_servers\": []",
+                "\"allowed_servers\": [{}]",
+            ),
+            VALID_ORG_MCP_POLICY_JSON.replace(
+                "\"allowed_servers\": []",
+                "\"allowed_servers\": [{\"url\": 123}]",
+            ),
+            VALID_ORG_MCP_POLICY_JSON.replace(
+                "\"schema_version\": 1,",
+                "\"schema_version\": 1, \"unknown\": 1,",
+            ),
+        ] {
+            assert!(
+                validate_org_mcp_policy_json(&bad).is_err(),
+                "expected mcp policy error for: {bad}"
+            );
+        }
+
+        assert!(VALID_ORG_MCP_POLICY_JSON.contains("\"allowed_servers\": []"));
+        let bad_invalid_tld = VALID_ORG_MCP_POLICY_JSON.replace(
+            "\"allowed_servers\": []",
+            "\"allowed_servers\": [{\"serverUrl\": \"https://mcp.example.invalid\"}]",
+        );
+        assert!(validate_org_mcp_policy_json(&bad_invalid_tld).is_err());
+
+        let bad_notes = VALID_ORG_MCP_POLICY_JSON.replace(
+            "\"notes\": \"Fail-closed Organization MCP policy baseline for GitHub Copilot Enterprise / Cloud Agent / mixed-IDE environments. Add approved server entries explicitly only after security review and owner sign-off.\"",
+            "\"notes\": 123",
+        );
+        let notes_err = validate_org_mcp_policy_json(&bad_notes).unwrap_err();
+        assert!(notes_err.contains("notes must be a string"), "{notes_err}");
+
+        let good_https = VALID_ORG_MCP_POLICY_JSON.replace(
+            "\"allowed_servers\": []",
+            "\"allowed_servers\": [{\"serverUrl\": \"https://mcp.example.com\"}]",
+        );
+        validate_org_mcp_policy_json(&good_https).expect("https entry should pass");
+
+        assert!(
+            parse_args_from(
+                [
+                    "--org-rulesets".to_string(),
+                    "a.json".to_string(),
+                    "--org-mcp-policy".to_string(),
+                    "b.json".to_string(),
+                ]
+                .into_iter()
+            )
+            .is_err()
+        );
+        for bad_cli in [
+            vec!["--org-rulesets"],
+            vec!["--org-mcp-policy"],
+            vec!["--org-rulesets", "a.json", "--check"],
+            vec!["--org-rulesets", "a.json", "--managed-settings", "b.json"],
+            vec!["--org-rulesets", "a.json", "--out", "out.md"],
+            vec!["--org-rulesets", "a.json", "--agents-home", "."],
+        ] {
+            assert!(
+                parse_args_from(bad_cli.into_iter().map(str::to_string)).is_err(),
+                "expected CLI parse error"
+            );
+        }
+    }
 
     #[test]
     fn renders_overlay_and_shared_core() {
@@ -1283,6 +1764,8 @@ mod tests {
             agents_home: root.clone(),
             out: Some(custom_out.clone()),
             managed_settings: None,
+            org_rulesets: None,
+            org_mcp_policy: None,
             check: false,
         };
         assert!(run(&gen_args).unwrap().starts_with("GENERATED:"));
@@ -1291,6 +1774,8 @@ mod tests {
             agents_home: root.clone(),
             out: Some(custom_out),
             managed_settings: None,
+            org_rulesets: None,
+            org_mcp_policy: None,
             check: true,
         };
         assert!(run(&check_args).unwrap().starts_with("OK:"));
@@ -1536,6 +2021,8 @@ mod tests {
         let ok_res = run(&Args {
             agents_home: PathBuf::from("."),
             out: None,
+            org_rulesets: None,
+            org_mcp_policy: None,
             managed_settings: Some(ms_file.clone()),
             check: false,
         });
@@ -1544,6 +2031,8 @@ mod tests {
         let err_res = run(&Args {
             agents_home: PathBuf::from("."),
             out: None,
+            org_rulesets: None,
+            org_mcp_policy: None,
             managed_settings: Some(ms_file.clone()),
             check: false,
         });
