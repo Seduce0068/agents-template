@@ -11,6 +11,8 @@
 //! Usage:
 //!   rust-script bin/build-copilot.rs [--agents-home <dir>] [--out <path>] [--check]
 //!   rust-script bin/build-copilot.rs --managed-settings <path>
+//!   rust-script bin/build-copilot.rs --org-rulesets <path>
+//!   rust-script bin/build-copilot.rs --org-mcp-policy <path>
 
 #![forbid(unsafe_code)]
 #![deny(warnings)]
@@ -56,7 +58,7 @@ fn render_copilot_md(agents_md: &str, overlay_md: &str) -> Result<String, String
 enum JsonValue {
     Null,
     Bool(bool),
-    Number,
+    Number(String),
     String(String),
     Array(Vec<JsonValue>),
     Object(Vec<(String, JsonValue)>),
@@ -87,6 +89,13 @@ impl JsonValue {
     fn as_bool(&self) -> Option<bool> {
         match self {
             JsonValue::Bool(b) => Some(*b),
+            _ => None,
+        }
+    }
+
+    fn as_u64(&self) -> Option<u64> {
+        match self {
+            JsonValue::Number(raw) => raw.parse::<u64>().ok(),
             _ => None,
         }
     }
@@ -136,7 +145,13 @@ impl<'a> JsonParser<'a> {
                 .expect_literal(b"false")
                 .map(|()| JsonValue::Bool(false)),
             Some(b'n') => self.expect_literal(b"null").map(|()| JsonValue::Null),
-            Some(b'-' | b'0'..=b'9') => self.parse_number().map(|()| JsonValue::Number),
+            Some(b'-' | b'0'..=b'9') => {
+                let start = self.pos;
+                self.parse_number()?;
+                let raw = std::str::from_utf8(&self.bytes[start..self.pos])
+                    .map_err(|_| "invalid UTF-8 in number".to_string())?;
+                Ok(JsonValue::Number(raw.to_string()))
+            }
             Some(ch) => Err(format!(
                 "unexpected byte '{}' at offset {}",
                 ch as char, self.pos
@@ -877,7 +892,7 @@ fn validate_managed_settings_json_with_mode(
             }
             if !matches!(
                 av,
-                JsonValue::String(_) | JsonValue::Bool(_) | JsonValue::Number
+                JsonValue::String(_) | JsonValue::Bool(_) | JsonValue::Number(_)
             ) {
                 return Err(format!(
                     "telemetry.resourceAttributes.{k} must be a string, boolean, or number"
@@ -947,16 +962,65 @@ fn validate_org_rulesets_json(input: &str) -> Result<(), String> {
     let root = parser.parse_value()?;
     parser.skip_ws();
     if parser.pos != parser.bytes.len() {
-        return Err(format!("trailing characters after JSON root at offset {}", parser.pos));
+        return Err(format!(
+            "trailing characters after JSON root at offset {}",
+            parser.pos
+        ));
     }
-    let _obj = root
+    let obj = root
         .as_object()
         .ok_or_else(|| "org-rulesets root must be a JSON object".to_string())?;
+    const ALLOWED_ROOT_KEYS: &[&str] = &[
+        "name",
+        "target",
+        "enforcement",
+        "conditions",
+        "bypass_actors",
+        "rules",
+    ];
+    for (k, _) in obj {
+        if !ALLOWED_ROOT_KEYS.contains(&k.as_str()) {
+            return Err(format!("unknown key in org-rulesets: \"{k}\""));
+        }
+    }
+    match root.get("name").and_then(JsonValue::as_str) {
+        Some(name) if !name.trim().is_empty() => {}
+        _ => return Err("org-rulesets.name must be a non-empty string".to_string()),
+    }
     if root.get("target").and_then(JsonValue::as_str) != Some("branch") {
         return Err("org-rulesets.target must be \"branch\"".to_string());
     }
     if root.get("enforcement").and_then(JsonValue::as_str) != Some("active") {
         return Err("org-rulesets.enforcement must be \"active\"".to_string());
+    }
+    let ref_name = root
+        .get("conditions")
+        .and_then(|c| c.get("ref_name"))
+        .ok_or_else(|| "org-rulesets.conditions.ref_name is required".to_string())?;
+    let include = ref_name
+        .get("include")
+        .and_then(JsonValue::as_array)
+        .ok_or_else(|| "org-rulesets.conditions.ref_name.include must be an array".to_string())?;
+    if !include
+        .iter()
+        .any(|v| v.as_str() == Some("~DEFAULT_BRANCH"))
+    {
+        return Err(
+            "org-rulesets.conditions.ref_name.include must contain \"~DEFAULT_BRANCH\"".to_string(),
+        );
+    }
+    let exclude = ref_name
+        .get("exclude")
+        .and_then(JsonValue::as_array)
+        .ok_or_else(|| "org-rulesets.conditions.ref_name.exclude must be an array".to_string())?;
+    if exclude
+        .iter()
+        .any(|v| v.as_str() == Some("~DEFAULT_BRANCH"))
+    {
+        return Err(
+            "org-rulesets.conditions.ref_name.exclude must not contain \"~DEFAULT_BRANCH\""
+                .to_string(),
+        );
     }
     match root.get("bypass_actors").and_then(JsonValue::as_array) {
         Some(items) if items.is_empty() => {}
@@ -978,19 +1042,27 @@ fn validate_org_rulesets_json(input: &str) -> Result<(), String> {
                 let params = rule
                     .get("parameters")
                     .ok_or_else(|| "pull_request rule must include parameters".to_string())?;
-                if params
-                    .get("dismiss_stale_reviews_on_push")
-                    .and_then(JsonValue::as_bool)
-                    != Some(true)
+                match params
+                    .get("required_approving_review_count")
+                    .and_then(JsonValue::as_u64)
                 {
-                    return Err("pull_request.dismiss_stale_reviews_on_push must be true".to_string());
+                    Some(n) if n >= 1 => {}
+                    _ => {
+                        return Err(
+                            "pull_request.required_approving_review_count must be an integer >= 1"
+                                .to_string(),
+                        );
+                    }
                 }
-                if params
-                    .get("require_last_push_approval")
-                    .and_then(JsonValue::as_bool)
-                    != Some(true)
-                {
-                    return Err("pull_request.require_last_push_approval must be true".to_string());
+                for bool_key in [
+                    "dismiss_stale_reviews_on_push",
+                    "require_code_owner_review",
+                    "require_last_push_approval",
+                    "required_review_thread_resolution",
+                ] {
+                    if params.get(bool_key).and_then(JsonValue::as_bool) != Some(true) {
+                        return Err(format!("pull_request.{bool_key} must be true"));
+                    }
                 }
                 has_pr = true;
             }
@@ -998,20 +1070,47 @@ fn validate_org_rulesets_json(input: &str) -> Result<(), String> {
                 let params = rule.get("parameters").ok_or_else(|| {
                     "required_status_checks rule must include parameters".to_string()
                 })?;
-                match params
+                if params
+                    .get("strict_required_status_checks_policy")
+                    .and_then(JsonValue::as_bool)
+                    != Some(true)
+                {
+                    return Err(
+                        "required_status_checks.strict_required_status_checks_policy must be true"
+                            .to_string(),
+                    );
+                }
+                let checks = params
                     .get("required_status_checks")
                     .and_then(JsonValue::as_array)
-                {
-                    Some(checks) if !checks.is_empty() => has_checks = true,
-                    _ => {
-                        return Err(
-                            "required_status_checks.required_status_checks must be non-empty"
-                                .to_string(),
-                        );
+                    .ok_or_else(|| {
+                        "required_status_checks.required_status_checks must be an array".to_string()
+                    })?;
+                if checks.is_empty() {
+                    return Err(
+                        "required_status_checks.required_status_checks must be non-empty"
+                            .to_string(),
+                    );
+                }
+                for check in checks {
+                    match check.get("context").and_then(JsonValue::as_str) {
+                        Some(ctx) if !ctx.trim().is_empty() => {}
+                        _ => {
+                            return Err(
+                                "each required_status_checks entry must have a non-empty string context"
+                                    .to_string(),
+                            );
+                        }
                     }
                 }
+                has_checks = true;
             }
-            _ => {}
+            Some(other) => {
+                return Err(format!("unknown rule type in org-rulesets: \"{other}\""));
+            }
+            None => {
+                return Err("each org-rulesets rule must have a string type".to_string());
+            }
         }
     }
     if !(has_deletion && has_non_ff && has_pr && has_checks) {
@@ -1023,16 +1122,80 @@ fn validate_org_rulesets_json(input: &str) -> Result<(), String> {
     Ok(())
 }
 
+fn validate_mcp_server_entries(entries: &[JsonValue], field: &str) -> Result<(), String> {
+    for entry in entries {
+        match entry {
+            JsonValue::String(s) => {
+                let trimmed = s.trim();
+                if trimmed.is_empty() {
+                    return Err(format!("org-mcp-policy.{field} entries must be non-empty"));
+                }
+                if trimmed.starts_with("http://") {
+                    return Err(format!(
+                        "org-mcp-policy.{field} must use https:// endpoints, got \"{trimmed}\""
+                    ));
+                }
+            }
+            JsonValue::Object(pairs) => {
+                if pairs.is_empty() {
+                    return Err(format!(
+                        "org-mcp-policy.{field} object entries must not be empty"
+                    ));
+                }
+                for (k, v) in pairs {
+                    if matches!(k.as_str(), "url" | "serverUrl" | "endpoint") {
+                        let url = v.as_str().ok_or_else(|| {
+                            format!("org-mcp-policy.{field}.{k} must be a string")
+                        })?;
+                        if !url.starts_with("https://") {
+                            return Err(format!(
+                                "org-mcp-policy.{field}.{k} must start with https://"
+                            ));
+                        }
+                    }
+                }
+            }
+            _ => {
+                return Err(format!(
+                    "org-mcp-policy.{field} entries must be non-empty strings or objects"
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
 fn validate_org_mcp_policy_json(input: &str) -> Result<(), String> {
     let mut parser = JsonParser::new(input);
     let root = parser.parse_value()?;
     parser.skip_ws();
     if parser.pos != parser.bytes.len() {
-        return Err(format!("trailing characters after JSON root at offset {}", parser.pos));
+        return Err(format!(
+            "trailing characters after JSON root at offset {}",
+            parser.pos
+        ));
     }
-    let _obj = root
+    let obj = root
         .as_object()
         .ok_or_else(|| "org-mcp-policy root must be a JSON object".to_string())?;
+    const ALLOWED_ROOT_KEYS: &[&str] = &[
+        "schema_version",
+        "default_policy",
+        "allow_custom_servers",
+        "allow_unverified_marketplaces",
+        "require_https_endpoints",
+        "allowed_servers",
+        "denied_servers",
+        "notes",
+    ];
+    for (k, _) in obj {
+        if !ALLOWED_ROOT_KEYS.contains(&k.as_str()) {
+            return Err(format!("unknown key in org-mcp-policy: \"{k}\""));
+        }
+    }
+    if root.get("schema_version").and_then(JsonValue::as_u64) != Some(1) {
+        return Err("org-mcp-policy.schema_version must be integer 1".to_string());
+    }
     if root.get("default_policy").and_then(JsonValue::as_str) != Some("deny") {
         return Err("org-mcp-policy.default_policy must be \"deny\"".to_string());
     }
@@ -1048,12 +1211,16 @@ fn validate_org_mcp_policy_json(input: &str) -> Result<(), String> {
     {
         return Err("org-mcp-policy.require_https_endpoints must be true".to_string());
     }
-    if root.get("allowed_servers").and_then(JsonValue::as_array).is_none() {
-        return Err("org-mcp-policy.allowed_servers must be an array".to_string());
-    }
-    if root.get("denied_servers").and_then(JsonValue::as_array).is_none() {
-        return Err("org-mcp-policy.denied_servers must be an array".to_string());
-    }
+    let allowed = root
+        .get("allowed_servers")
+        .and_then(JsonValue::as_array)
+        .ok_or_else(|| "org-mcp-policy.allowed_servers must be an array".to_string())?;
+    validate_mcp_server_entries(allowed, "allowed_servers")?;
+    let denied = root
+        .get("denied_servers")
+        .and_then(JsonValue::as_array)
+        .ok_or_else(|| "org-mcp-policy.denied_servers must be an array".to_string())?;
+    validate_mcp_server_entries(denied, "denied_servers")?;
     Ok(())
 }
 
@@ -1306,11 +1473,90 @@ mod tests {
         validate_org_rulesets_json(VALID_ORG_RULESETS_JSON).expect("baseline rulesets valid");
         validate_org_mcp_policy_json(VALID_ORG_MCP_POLICY_JSON).expect("baseline mcp policy valid");
 
-        let bad_rulesets = VALID_ORG_RULESETS_JSON.replace("\"bypass_actors\": []", "\"bypass_actors\": [{}]");
-        assert!(validate_org_rulesets_json(&bad_rulesets).is_err());
+        for bad in [
+            VALID_ORG_RULESETS_JSON.replace("\"bypass_actors\": []", "\"bypass_actors\": [{}]"),
+            VALID_ORG_RULESETS_JSON.replace("\"~DEFAULT_BRANCH\"", "\"main\""),
+            VALID_ORG_RULESETS_JSON
+                .replace("\"exclude\": []", "\"exclude\": [\"~DEFAULT_BRANCH\"]"),
+            VALID_ORG_RULESETS_JSON.replace(
+                "\"required_approving_review_count\": 1",
+                "\"required_approving_review_count\": 0",
+            ),
+            VALID_ORG_RULESETS_JSON.replace(
+                "\"require_code_owner_review\": true",
+                "\"require_code_owner_review\": false",
+            ),
+            VALID_ORG_RULESETS_JSON.replace(
+                "\"required_review_thread_resolution\": true",
+                "\"required_review_thread_resolution\": false",
+            ),
+            VALID_ORG_RULESETS_JSON.replace(
+                "\"strict_required_status_checks_policy\": true",
+                "\"strict_required_status_checks_policy\": false",
+            ),
+            VALID_ORG_RULESETS_JSON.replace("\"check-author-harness\"", "\"\""),
+            VALID_ORG_RULESETS_JSON.replace("\"type\": \"deletion\"", "\"type\": \"unknown_rule\""),
+            VALID_ORG_RULESETS_JSON.replace(
+                "\"name\": \"enterprise-copilot-baseline-ruleset\",",
+                "\"name\": \"x\", \"extra\": true,",
+            ),
+        ] {
+            assert!(
+                validate_org_rulesets_json(&bad).is_err(),
+                "expected rulesets error for: {bad}"
+            );
+        }
 
-        let bad_mcp = VALID_ORG_MCP_POLICY_JSON.replace("\"default_policy\": \"deny\"", "\"default_policy\": \"allow\"");
-        assert!(validate_org_mcp_policy_json(&bad_mcp).is_err());
+        for bad in [
+            VALID_ORG_MCP_POLICY_JSON.replace(
+                "\"default_policy\": \"deny\"",
+                "\"default_policy\": \"allow\"",
+            ),
+            VALID_ORG_MCP_POLICY_JSON.replace("\"schema_version\": 1", "\"schema_version\": 2"),
+            VALID_ORG_MCP_POLICY_JSON
+                .replace("\"allowed_servers\": []", "\"allowed_servers\": [null]"),
+            VALID_ORG_MCP_POLICY_JSON.replace(
+                "\"allowed_servers\": []",
+                "\"allowed_servers\": [\"http://insecure.example.invalid\"]",
+            ),
+            VALID_ORG_MCP_POLICY_JSON.replace(
+                "\"allowed_servers\": []",
+                "\"allowed_servers\": [{\"serverUrl\": \"http://insecure.example.invalid\"}]",
+            ),
+            VALID_ORG_MCP_POLICY_JSON.replace(
+                "\"schema_version\": 1,",
+                "\"schema_version\": 1, \"unknown\": 1,",
+            ),
+        ] {
+            assert!(
+                validate_org_mcp_policy_json(&bad).is_err(),
+                "expected mcp policy error for: {bad}"
+            );
+        }
+
+        let good_https = VALID_ORG_MCP_POLICY_JSON.replace(
+            "\"allowed_servers\": []",
+            "\"allowed_servers\": [{\"serverUrl\": \"https://mcp.example.invalid\"}]",
+        );
+        validate_org_mcp_policy_json(&good_https).expect("https entry should pass");
+
+        assert!(
+            parse_args_from([
+                "--org-rulesets".to_string(),
+                "a.json".to_string(),
+                "--org-mcp-policy".to_string(),
+                "b.json".to_string(),
+            ])
+            .is_err()
+        );
+        assert!(
+            parse_args_from([
+                "--org-rulesets".to_string(),
+                "a.json".to_string(),
+                "--check".to_string(),
+            ])
+            .is_err()
+        );
     }
 
     #[test]
