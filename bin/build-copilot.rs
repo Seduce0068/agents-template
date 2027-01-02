@@ -1123,41 +1123,32 @@ fn validate_org_rulesets_json(input: &str) -> Result<(), String> {
 }
 
 fn validate_mcp_server_entries(entries: &[JsonValue], field: &str) -> Result<(), String> {
+    const ALLOWED_URL_KEYS: &[&str] = &["url", "serverUrl", "endpoint"];
     for entry in entries {
         match entry {
             JsonValue::String(s) => {
-                let trimmed = s.trim();
-                if trimmed.is_empty() {
-                    return Err(format!("org-mcp-policy.{field} entries must be non-empty"));
-                }
-                if trimmed.starts_with("http://") {
-                    return Err(format!(
-                        "org-mcp-policy.{field} must use https:// endpoints, got \"{trimmed}\""
-                    ));
-                }
+                validate_https_url(s, &format!("org-mcp-policy.{field}[]"), false)?;
             }
             JsonValue::Object(pairs) => {
-                if pairs.is_empty() {
+                if pairs.len() != 1 {
                     return Err(format!(
-                        "org-mcp-policy.{field} object entries must not be empty"
+                        "org-mcp-policy.{field} object entries must contain exactly one URL key (url, serverUrl, or endpoint)"
                     ));
                 }
-                for (k, v) in pairs {
-                    if matches!(k.as_str(), "url" | "serverUrl" | "endpoint") {
-                        let url = v.as_str().ok_or_else(|| {
-                            format!("org-mcp-policy.{field}.{k} must be a string")
-                        })?;
-                        if !url.starts_with("https://") {
-                            return Err(format!(
-                                "org-mcp-policy.{field}.{k} must start with https://"
-                            ));
-                        }
-                    }
+                let (k, v) = &pairs[0];
+                if !ALLOWED_URL_KEYS.contains(&k.as_str()) {
+                    return Err(format!(
+                        "unknown key \"{k}\" in org-mcp-policy.{field} entry; expected one of url, serverUrl, endpoint"
+                    ));
                 }
+                let url = v
+                    .as_str()
+                    .ok_or_else(|| format!("org-mcp-policy.{field}.{k} must be a string"))?;
+                validate_https_url(url, &format!("org-mcp-policy.{field}.{k}"), false)?;
             }
             _ => {
                 return Err(format!(
-                    "org-mcp-policy.{field} entries must be non-empty strings or objects"
+                    "org-mcp-policy.{field} entries must be HTTPS URL strings or single-key URL objects"
                 ));
             }
         }
@@ -1221,6 +1212,11 @@ fn validate_org_mcp_policy_json(input: &str) -> Result<(), String> {
         .and_then(JsonValue::as_array)
         .ok_or_else(|| "org-mcp-policy.denied_servers must be an array".to_string())?;
     validate_mcp_server_entries(denied, "denied_servers")?;
+    if let Some(notes) = root.get("notes") {
+        if notes.as_str().is_none() {
+            return Err("org-mcp-policy.notes must be a string".to_string());
+        }
+    }
     Ok(())
 }
 
@@ -1524,6 +1520,38 @@ mod tests {
                 "\"allowed_servers\": [{\"serverUrl\": \"http://insecure.example.invalid\"}]",
             ),
             VALID_ORG_MCP_POLICY_JSON.replace(
+                "\"allowed_servers\": []",
+                "\"allowed_servers\": [\"HTTP://insecure.example.invalid\"]",
+            ),
+            VALID_ORG_MCP_POLICY_JSON.replace(
+                "\"allowed_servers\": []",
+                "\"allowed_servers\": [\"ftp://example.invalid\"]",
+            ),
+            VALID_ORG_MCP_POLICY_JSON.replace(
+                "\"allowed_servers\": []",
+                "\"allowed_servers\": [\"ws://example.invalid\"]",
+            ),
+            VALID_ORG_MCP_POLICY_JSON.replace(
+                "\"allowed_servers\": []",
+                "\"allowed_servers\": [\"https://\"]",
+            ),
+            VALID_ORG_MCP_POLICY_JSON.replace(
+                "\"allowed_servers\": []",
+                "\"allowed_servers\": [{\"name\": \"x\"}]",
+            ),
+            VALID_ORG_MCP_POLICY_JSON.replace(
+                "\"allowed_servers\": []",
+                "\"allowed_servers\": [{\"serverUrl\": \"https://mcp.example.invalid\", \"extra\": true}]",
+            ),
+            VALID_ORG_MCP_POLICY_JSON.replace(
+                "\"denied_servers\": []",
+                "\"denied_servers\": [\"HTTP://bad.example.invalid\"]",
+            ),
+            VALID_ORG_MCP_POLICY_JSON.replace(
+                "\"notes\": \"",
+                "\"notes\": 123, \"_unused\": \"",
+            ),
+            VALID_ORG_MCP_POLICY_JSON.replace(
                 "\"schema_version\": 1,",
                 "\"schema_version\": 1, \"unknown\": 1,",
             ),
@@ -1552,17 +1580,19 @@ mod tests {
             )
             .is_err()
         );
-        assert!(
-            parse_args_from(
-                [
-                    "--org-rulesets".to_string(),
-                    "a.json".to_string(),
-                    "--check".to_string(),
-                ]
-                .into_iter()
-            )
-            .is_err()
-        );
+        for bad_cli in [
+            vec!["--org-rulesets"],
+            vec!["--org-mcp-policy"],
+            vec!["--org-rulesets", "a.json", "--check"],
+            vec!["--org-rulesets", "a.json", "--managed-settings", "b.json"],
+            vec!["--org-rulesets", "a.json", "--out", "out.md"],
+            vec!["--org-rulesets", "a.json", "--agents-home", "."],
+        ] {
+            assert!(
+                parse_args_from(bad_cli.into_iter().map(str::to_string)).is_err(),
+                "expected CLI parse error"
+            );
+        }
     }
 
     #[test]
