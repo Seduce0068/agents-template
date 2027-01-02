@@ -1541,20 +1541,26 @@ mod tests {
         validate_org_mcp_policy_json(&good_https).expect("https entry should pass");
 
         assert!(
-            parse_args_from([
-                "--org-rulesets".to_string(),
-                "a.json".to_string(),
-                "--org-mcp-policy".to_string(),
-                "b.json".to_string(),
-            ])
+            parse_args_from(
+                [
+                    "--org-rulesets".to_string(),
+                    "a.json".to_string(),
+                    "--org-mcp-policy".to_string(),
+                    "b.json".to_string(),
+                ]
+                .into_iter()
+            )
             .is_err()
         );
         assert!(
-            parse_args_from([
-                "--org-rulesets".to_string(),
-                "a.json".to_string(),
-                "--check".to_string(),
-            ])
+            parse_args_from(
+                [
+                    "--org-rulesets".to_string(),
+                    "a.json".to_string(),
+                    "--check".to_string(),
+                ]
+                .into_iter()
+            )
             .is_err()
         );
     }
