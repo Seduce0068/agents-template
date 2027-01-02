@@ -44,7 +44,8 @@ rust-script bin/build-copilot.rs --managed-settings /path/to/.github-private/cop
 
 1. 組織の特殊リポジトリ `.github-private` に `copilot/managed-settings.json` として
    `managed-settings.example.json` をコピーします。
-2. `https://otel-collector.example.invalid` を自社の OpenTelemetry Collector エンドポイントへ置換します。
+2. `https://otel-collector.example.invalid` を自社の OpenTelemetry Collector エンドポイントへ置換し、
+   `deniedMcpServers` 内の `.example.invalid` 例も実運用対象へ置換または削除します。
 3. 承認済み MCP サーバーがある場合は、`allowedMcpServers` に **`serverUrl`**（リモート文字列）または
    **`serverCommand`**（stdio コマンド・引数の文字列配列、例: `["npx", "-y", "@org/approved-mcp"]`）のみで
    登録します（1 エントリ 1 マッチャ）。

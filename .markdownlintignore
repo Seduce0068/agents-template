@@ -1,1 +1,4 @@
-harness/
+harness/*
+!harness/copilot/
+harness/copilot/*
+!harness/copilot/README.md

@@ -29,7 +29,9 @@ jobs:
       - name: markdownlint
         run: >-
           npx --yes markdownlint-cli@0.49.1 -c .markdownlint.jsonc --dot
-          AGENTS.md references/*.md harness/copilot/README.md
+          AGENTS.md references/*.md &&
+          npx --yes markdownlint-cli@0.49.1 -c .markdownlint.jsonc -p /dev/null
+          harness/copilot/README.md
 
       - name: fmt-and-test-build-copilot
         run: >-

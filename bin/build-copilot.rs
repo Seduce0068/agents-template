@@ -476,13 +476,12 @@ fn parse_valid_port(port_str: &str, field: &str) -> Result<(), String> {
 }
 
 fn validate_https_url(url: &str, field: &str, reject_invalid_tld: bool) -> Result<(), String> {
-    let trimmed = url.trim();
-    if trimmed.is_empty() || trimmed.chars().any(char::is_whitespace) {
+    if url.is_empty() || url.chars().any(char::is_whitespace) {
         return Err(format!(
             "{field} must be a valid https:// URL without whitespace"
         ));
     }
-    let Some(rest) = trimmed.strip_prefix("https://") else {
+    let Some(rest) = url.strip_prefix("https://") else {
         return Err(format!("{field} must use https:// scheme"));
     };
     let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
@@ -527,12 +526,20 @@ fn validate_https_url(url: &str, field: &str, reject_invalid_tld: bool) -> Resul
     if host.contains('%') {
         return Err(format!("{field} host must not contain percent-encoding"));
     }
-    let host_norm = host.trim_end_matches('.');
-    if host_norm.is_empty() || host_norm.starts_with('.') || host_norm.contains("..") {
+    if host.ends_with("..") {
+        return Err(format!("{field} must not end with multiple dots"));
+    }
+    let host_norm = host.strip_suffix('.').unwrap_or(host);
+    if host_norm.is_empty()
+        || host_norm.len() > 253
+        || host_norm.starts_with('.')
+        || host_norm.contains("..")
+    {
         return Err(format!("{field} must include a valid host"));
     }
     for label in host_norm.split('.') {
         if label.is_empty()
+            || label.len() > 63
             || label.starts_with('-')
             || label.ends_with('-')
             || !label
@@ -732,6 +739,19 @@ fn validate_managed_settings_json_with_mode(
                         return Err(format!(
                             "strictKnownMarketplaces[{idx}].source must be a non-empty string"
                         ));
+                    }
+                }
+                for (mk, mv) in obj {
+                    if mk.trim().is_empty() {
+                        return Err(format!("strictKnownMarketplaces[{idx}] contains empty key"));
+                    }
+                    match mv.as_str() {
+                        Some(s) if !s.trim().is_empty() => {}
+                        _ => {
+                            return Err(format!(
+                                "strictKnownMarketplaces[{idx}].{mk} must be a non-empty string"
+                            ));
+                        }
                     }
                 }
                 if let Some(url_val) = item.get("url") {
@@ -1418,6 +1438,9 @@ mod tests {
             "https://example.org:0/v1",
             "https://example.org:65536/v1",
             "https://[2001:db8::1]:0/v1",
+            " https://otel-collector.example.org",
+            "https://otel-collector.example.org..",
+            "https://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.example.org",
         ] {
             let candidate = deployed_ok.replace("https://otel-collector.example.org", bad_url);
             assert!(
@@ -1457,6 +1480,11 @@ mod tests {
                 "\"strictKnownMarketplaces\": []",
                 "\"strictKnownMarketplaces\": [1]",
                 "marketplace int",
+            ),
+            (
+                "\"strictKnownMarketplaces\": []",
+                "\"strictKnownMarketplaces\": [{\"source\": \"github\", \"repo\": 123}]",
+                "marketplace non-string repo",
             ),
             (
                 "\"strictKnownMarketplaces\": []",
