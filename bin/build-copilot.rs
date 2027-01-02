@@ -1001,6 +1001,9 @@ fn validate_org_rulesets_json(input: &str) -> Result<(), String> {
         .get("include")
         .and_then(JsonValue::as_array)
         .ok_or_else(|| "org-rulesets.conditions.ref_name.include must be an array".to_string())?;
+    if include.iter().any(|v| v.as_str().is_none()) {
+        return Err("org-rulesets.conditions.ref_name.include entries must be strings".to_string());
+    }
     if !include
         .iter()
         .any(|v| v.as_str() == Some("~DEFAULT_BRANCH"))
@@ -1013,13 +1016,9 @@ fn validate_org_rulesets_json(input: &str) -> Result<(), String> {
         .get("exclude")
         .and_then(JsonValue::as_array)
         .ok_or_else(|| "org-rulesets.conditions.ref_name.exclude must be an array".to_string())?;
-    if exclude
-        .iter()
-        .any(|v| v.as_str() == Some("~DEFAULT_BRANCH"))
-    {
+    if !exclude.is_empty() {
         return Err(
-            "org-rulesets.conditions.ref_name.exclude must not contain \"~DEFAULT_BRANCH\""
-                .to_string(),
+            "org-rulesets.conditions.ref_name.exclude must be an empty array []".to_string(),
         );
     }
     match root.get("bypass_actors").and_then(JsonValue::as_array) {
@@ -1474,6 +1473,10 @@ mod tests {
             VALID_ORG_RULESETS_JSON.replace("\"~DEFAULT_BRANCH\"", "\"main\""),
             VALID_ORG_RULESETS_JSON
                 .replace("\"exclude\": []", "\"exclude\": [\"~DEFAULT_BRANCH\"]"),
+            VALID_ORG_RULESETS_JSON.replace("\"exclude\": []", "\"exclude\": [\"*\"]"),
+            VALID_ORG_RULESETS_JSON.replace("\"exclude\": []", "\"exclude\": [\"~ALL\"]"),
+            VALID_ORG_RULESETS_JSON.replace("\"exclude\": []", "\"exclude\": [\"main\"]"),
+            VALID_ORG_RULESETS_JSON.replace("\"~DEFAULT_BRANCH\"", "123"),
             VALID_ORG_RULESETS_JSON.replace(
                 "\"required_approving_review_count\": 1",
                 "\"required_approving_review_count\": 0",
