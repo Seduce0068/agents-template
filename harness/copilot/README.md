@@ -103,6 +103,14 @@ rust-script bin/build-copilot.rs --managed-settings /path/to/.github-private/cop
 - **`permissions.allow` / `deny` / `ask`:** 空配列であっても宣言すると未一致操作がすべて承認要求へ倒れるため、
   運用要件を確認したうえで追加します。
 
+### 補完ガバナンス雛形（非 VS Code 系 IDE / Cloud Agent 向け）
+
+`managed-settings.json` が対象外・一部非対応となるクライアント（Eclipse / Visual Studio / JetBrains / Cloud Agent）では、
+以下の宣言的 JSON 雛形を Organization 側で適用して補完統制を行います。
+
+- **`org-rulesets.example.json`**: デフォルトブランチに対する deletion / non-fast-forward 禁止、PR レビュー必須（stale 破棄・コードオーナー・last push 承認・スレッド解決）、必須ステータスチェック（`check-author-harness`）、および `bypass_actors: []` の fail-closed ベースライン。
+- **`org-mcp-policy.example.json`**: `default_policy: "deny"`、`allow_custom_servers: false`、`allow_unverified_marketplaces: false`、`require_https_endpoints: true`、`allowed_servers: []` の fail-closed ベースライン。
+
 [ms-ref]: https://docs.github.com/en/copilot/reference/enterprise-administrators/enterprise-managed-settings
 [ms-deploy]: https://docs.github.com/en/copilot/how-tos/administer-copilot/manage-for-enterprise/use-managed-settings/deploy-managed-settings
 [ms-start]: https://docs.github.com/en/copilot/how-tos/administer-copilot/manage-for-enterprise/use-managed-settings/get-started

@@ -942,10 +942,127 @@ fn validate_managed_settings_json_with_mode(
     Ok(())
 }
 
+fn validate_org_rulesets_json(input: &str) -> Result<(), String> {
+    let mut parser = JsonParser::new(input);
+    let root = parser.parse_value()?;
+    parser.skip_ws();
+    if parser.pos != parser.bytes.len() {
+        return Err(format!("trailing characters after JSON root at offset {}", parser.pos));
+    }
+    let _obj = root
+        .as_object()
+        .ok_or_else(|| "org-rulesets root must be a JSON object".to_string())?;
+    if root.get("target").and_then(JsonValue::as_str) != Some("branch") {
+        return Err("org-rulesets.target must be \"branch\"".to_string());
+    }
+    if root.get("enforcement").and_then(JsonValue::as_str) != Some("active") {
+        return Err("org-rulesets.enforcement must be \"active\"".to_string());
+    }
+    match root.get("bypass_actors").and_then(JsonValue::as_array) {
+        Some(items) if items.is_empty() => {}
+        _ => return Err("org-rulesets.bypass_actors must be an empty array []".to_string()),
+    }
+    let rules = root
+        .get("rules")
+        .and_then(JsonValue::as_array)
+        .ok_or_else(|| "org-rulesets.rules must be an array".to_string())?;
+    let mut has_deletion = false;
+    let mut has_non_ff = false;
+    let mut has_pr = false;
+    let mut has_checks = false;
+    for rule in rules {
+        match rule.get("type").and_then(JsonValue::as_str) {
+            Some("deletion") => has_deletion = true,
+            Some("non_fast_forward") => has_non_ff = true,
+            Some("pull_request") => {
+                let params = rule
+                    .get("parameters")
+                    .ok_or_else(|| "pull_request rule must include parameters".to_string())?;
+                if params
+                    .get("dismiss_stale_reviews_on_push")
+                    .and_then(JsonValue::as_bool)
+                    != Some(true)
+                {
+                    return Err("pull_request.dismiss_stale_reviews_on_push must be true".to_string());
+                }
+                if params
+                    .get("require_last_push_approval")
+                    .and_then(JsonValue::as_bool)
+                    != Some(true)
+                {
+                    return Err("pull_request.require_last_push_approval must be true".to_string());
+                }
+                has_pr = true;
+            }
+            Some("required_status_checks") => {
+                let params = rule.get("parameters").ok_or_else(|| {
+                    "required_status_checks rule must include parameters".to_string()
+                })?;
+                match params
+                    .get("required_status_checks")
+                    .and_then(JsonValue::as_array)
+                {
+                    Some(checks) if !checks.is_empty() => has_checks = true,
+                    _ => {
+                        return Err(
+                            "required_status_checks.required_status_checks must be non-empty"
+                                .to_string(),
+                        );
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    if !(has_deletion && has_non_ff && has_pr && has_checks) {
+        return Err(
+            "org-rulesets.rules must include deletion, non_fast_forward, pull_request, and required_status_checks"
+                .to_string(),
+        );
+    }
+    Ok(())
+}
+
+fn validate_org_mcp_policy_json(input: &str) -> Result<(), String> {
+    let mut parser = JsonParser::new(input);
+    let root = parser.parse_value()?;
+    parser.skip_ws();
+    if parser.pos != parser.bytes.len() {
+        return Err(format!("trailing characters after JSON root at offset {}", parser.pos));
+    }
+    let _obj = root
+        .as_object()
+        .ok_or_else(|| "org-mcp-policy root must be a JSON object".to_string())?;
+    if root.get("default_policy").and_then(JsonValue::as_str) != Some("deny") {
+        return Err("org-mcp-policy.default_policy must be \"deny\"".to_string());
+    }
+    for flag in ["allow_custom_servers", "allow_unverified_marketplaces"] {
+        if root.get(flag).and_then(JsonValue::as_bool) != Some(false) {
+            return Err(format!("org-mcp-policy.{flag} must be false"));
+        }
+    }
+    if root
+        .get("require_https_endpoints")
+        .and_then(JsonValue::as_bool)
+        != Some(true)
+    {
+        return Err("org-mcp-policy.require_https_endpoints must be true".to_string());
+    }
+    if root.get("allowed_servers").and_then(JsonValue::as_array).is_none() {
+        return Err("org-mcp-policy.allowed_servers must be an array".to_string());
+    }
+    if root.get("denied_servers").and_then(JsonValue::as_array).is_none() {
+        return Err("org-mcp-policy.denied_servers must be an array".to_string());
+    }
+    Ok(())
+}
+
 struct Args {
     agents_home: PathBuf,
     out: Option<PathBuf>,
     managed_settings: Option<PathBuf>,
+    org_rulesets: Option<PathBuf>,
+    org_mcp_policy: Option<PathBuf>,
     check: bool,
 }
 
@@ -957,6 +1074,8 @@ where
     let mut agents_home_set = false;
     let mut out = None;
     let mut managed_settings = None;
+    let mut org_rulesets = None;
+    let mut org_mcp_policy = None;
     let mut check = false;
     while let Some(arg) = iter.next() {
         match arg.as_str() {
@@ -979,18 +1098,41 @@ where
                     .ok_or_else(|| "--managed-settings requires a path".to_string())?;
                 managed_settings = Some(PathBuf::from(value));
             }
+            "--org-rulesets" => {
+                let value = iter
+                    .next()
+                    .ok_or_else(|| "--org-rulesets requires a path".to_string())?;
+                org_rulesets = Some(PathBuf::from(value));
+            }
+            "--org-mcp-policy" => {
+                let value = iter
+                    .next()
+                    .ok_or_else(|| "--org-mcp-policy requires a path".to_string())?;
+                org_mcp_policy = Some(PathBuf::from(value));
+            }
             "--check" => check = true,
             "--help" | "-h" => {
                 println!("Usage: build-copilot [--agents-home <dir>] [--out <path>] [--check]");
                 println!("       build-copilot --managed-settings <path>");
+                println!("       build-copilot --org-rulesets <path>");
+                println!("       build-copilot --org-mcp-policy <path>");
                 std::process::exit(0);
             }
             other => return Err(format!("unknown argument: {other}")),
         }
     }
-    if managed_settings.is_some() && (check || out.is_some() || agents_home_set) {
+    let standalone_count = usize::from(managed_settings.is_some())
+        + usize::from(org_rulesets.is_some())
+        + usize::from(org_mcp_policy.is_some());
+    if standalone_count > 1 {
         return Err(
-            "--managed-settings is a standalone mode and cannot be combined with --agents-home, --out, or --check"
+            "--managed-settings, --org-rulesets, and --org-mcp-policy are mutually exclusive standalone modes"
+                .to_string(),
+        );
+    }
+    if standalone_count == 1 && (check || out.is_some() || agents_home_set) {
+        return Err(
+            "standalone validation flags cannot be combined with --agents-home, --out, or --check"
                 .to_string(),
         );
     }
@@ -998,6 +1140,8 @@ where
         agents_home,
         out,
         managed_settings,
+        org_rulesets,
+        org_mcp_policy,
         check,
     })
 }
@@ -1010,6 +1154,24 @@ fn run(args: &Args) -> Result<String, String> {
         return Ok(format!(
             "OK: {} passed deployed managed-settings validation",
             ms_path.display()
+        ));
+    }
+    if let Some(rulesets_path) = &args.org_rulesets {
+        let content = fs::read_to_string(rulesets_path)
+            .map_err(|e| format!("failed to read {}: {e}", rulesets_path.display()))?;
+        validate_org_rulesets_json(&content)?;
+        return Ok(format!(
+            "OK: {} passed org-rulesets validation",
+            rulesets_path.display()
+        ));
+    }
+    if let Some(mcp_path) = &args.org_mcp_policy {
+        let content = fs::read_to_string(mcp_path)
+            .map_err(|e| format!("failed to read {}: {e}", mcp_path.display()))?;
+        validate_org_mcp_policy_json(&content)?;
+        return Ok(format!(
+            "OK: {} passed org-mcp-policy validation",
+            mcp_path.display()
         ));
     }
     let agents_path = args.agents_home.join("AGENTS.md");
@@ -1134,6 +1296,22 @@ mod tests {
 
     const VALID_BASELINE_JSON: &str =
         include_str!("../harness/copilot/managed-settings.example.json");
+    const VALID_ORG_RULESETS_JSON: &str =
+        include_str!("../harness/copilot/org-rulesets.example.json");
+    const VALID_ORG_MCP_POLICY_JSON: &str =
+        include_str!("../harness/copilot/org-mcp-policy.example.json");
+
+    #[test]
+    fn validates_org_governance_templates_and_fails_closed() {
+        validate_org_rulesets_json(VALID_ORG_RULESETS_JSON).expect("baseline rulesets valid");
+        validate_org_mcp_policy_json(VALID_ORG_MCP_POLICY_JSON).expect("baseline mcp policy valid");
+
+        let bad_rulesets = VALID_ORG_RULESETS_JSON.replace("\"bypass_actors\": []", "\"bypass_actors\": [{}]");
+        assert!(validate_org_rulesets_json(&bad_rulesets).is_err());
+
+        let bad_mcp = VALID_ORG_MCP_POLICY_JSON.replace("\"default_policy\": \"deny\"", "\"default_policy\": \"allow\"");
+        assert!(validate_org_mcp_policy_json(&bad_mcp).is_err());
+    }
 
     #[test]
     fn renders_overlay_and_shared_core() {
@@ -1283,6 +1461,8 @@ mod tests {
             agents_home: root.clone(),
             out: Some(custom_out.clone()),
             managed_settings: None,
+            org_rulesets: None,
+            org_mcp_policy: None,
             check: false,
         };
         assert!(run(&gen_args).unwrap().starts_with("GENERATED:"));
@@ -1291,6 +1471,8 @@ mod tests {
             agents_home: root.clone(),
             out: Some(custom_out),
             managed_settings: None,
+            org_rulesets: None,
+            org_mcp_policy: None,
             check: true,
         };
         assert!(run(&check_args).unwrap().starts_with("OK:"));
@@ -1536,6 +1718,8 @@ mod tests {
         let ok_res = run(&Args {
             agents_home: PathBuf::from("."),
             out: None,
+            org_rulesets: None,
+            org_mcp_policy: None,
             managed_settings: Some(ms_file.clone()),
             check: false,
         });
@@ -1544,6 +1728,8 @@ mod tests {
         let err_res = run(&Args {
             agents_home: PathBuf::from("."),
             out: None,
+            org_rulesets: None,
+            org_mcp_policy: None,
             managed_settings: Some(ms_file.clone()),
             check: false,
         });
