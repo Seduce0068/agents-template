@@ -23,12 +23,14 @@
 # 1. 正本 AGENTS.md との差分を確認（環境変数 CANONICAL_AGENTS_DIR を指定し、意図的サニタイズ差分のみであることを確認）
 diff -u "${CANONICAL_AGENTS_DIR}/AGENTS.md" ./AGENTS.md
 
-# 2. AGENTS.md 更新時は harness/agy/GEMINI.md と構成図を再生成
+# 2. AGENTS.md 更新時は harness/agy/GEMINI.md・Copilot 指示テンプレート・構成図を再生成
 rust-script bin/build-gemini-md.rs --agents-home .
+rust-script bin/build-copilot.rs --agents-home .
 rust-script bin/gen-arch.rs --agents-home .
 
 # 3. 整合性・鮮度を検証（--check）
 rust-script bin/build-gemini-md.rs --agents-home . --check
+rust-script bin/build-copilot.rs --agents-home . --check
 rust-script bin/check-routes.rs --agents-home . --gemini-md harness/agy/GEMINI.md
 rust-script bin/gen-arch.rs --agents-home . --check
 
@@ -98,6 +100,8 @@ done
 | 用途 | コマンド |
 | --- | --- |
 | ルーティング・リンク・文字数予算の検証 | `rust-script bin/check-routes.rs` |
+| Copilot テンプレートの鮮度・雛形検証 | `rust-script bin/build-copilot.rs --agents-home . --check` |
+| 展開先 `managed-settings.json` の厳格検証 | `rust-script bin/build-copilot.rs --managed-settings <path>` |
 | アーキテクチャ図（`docs/architecture/`）の鮮度確認 | `rust-script bin/gen-arch.rs --agents-home . --check` |
 | エージェント設定の同期確認（dry-run） | `rust-script bin/agents-sync.rs --check` |
 | MCP 設定の同期確認（dry-run） | `rust-script bin/mcp-sync.rs --check` |
