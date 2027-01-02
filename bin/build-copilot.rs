@@ -932,14 +932,10 @@ fn validate_managed_settings_json_with_mode(
         "toolArguments",
         "toolOutput",
         "policyDetail",
+        "identity",
     ] {
         if capture.get(flag).and_then(JsonValue::as_bool) != Some(false) {
             return Err(format!("telemetry.capture.{flag} must be false"));
-        }
-    }
-    if let Some(id_val) = capture.get("identity") {
-        if id_val.as_bool() != Some(false) {
-            return Err("telemetry.capture.identity must be false when present".to_string());
         }
     }
 
@@ -1315,11 +1311,13 @@ mod tests {
 
     #[test]
     fn rejects_unknown_keys_identity_capture_and_bad_urls() {
-        let with_identity = VALID_BASELINE_JSON.replace(
-            "\"policyDetail\": false",
-            "\"policyDetail\": false, \"identity\": true",
-        );
+        let with_identity =
+            VALID_BASELINE_JSON.replace("\"identity\": false", "\"identity\": true");
         assert!(validate_managed_settings_json(&with_identity).is_err());
+
+        let without_identity = VALID_BASELINE_JSON.replace(",\n      \"identity\": false", "");
+        assert_ne!(without_identity, VALID_BASELINE_JSON);
+        assert!(validate_managed_settings_json(&without_identity).is_err());
 
         let with_unknown_root = VALID_BASELINE_JSON.replace(
             "\"strictKnownMarketplaces\": [],",
